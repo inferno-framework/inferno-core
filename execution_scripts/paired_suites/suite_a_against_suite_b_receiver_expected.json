@@ -5,7 +5,7 @@
     "outputs": [
       {
         "name": "wait_test_url",
-        "value": "<inferno_base_url>/custom/paired_suite_a/resume?xyz=one"
+        "value": "<INFERNO_BASE_URL>/custom/paired_suite_a/resume?xyz=one"
       }
     ]
   },
@@ -15,7 +15,7 @@
     "outputs": [
       {
         "name": "wait_test_url",
-        "value": "<inferno_base_url>/custom/paired_suite_a/resume?xyz=two"
+        "value": "<INFERNO_BASE_URL>/custom/paired_suite_a/resume?xyz=two"
       }
     ]
   },
@@ -25,7 +25,7 @@
     "outputs": [
       {
         "name": "wait_test_url",
-        "value": "<inferno_base_url>/custom/paired_suite_a/resume?xyz=three"
+        "value": "<INFERNO_BASE_URL>/custom/paired_suite_a/resume?xyz=three"
       }
     ]
   },

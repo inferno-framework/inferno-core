@@ -6,7 +6,7 @@
       {
         "direction": "outgoing",
         "verb": "get",
-        "url": "<inferno_base_url>/paired_suite_a/<receiver.session_id>",
+        "url": "<INFERNO_BASE_URL>/paired_suite_a/<receiver.session_id>",
         "status": 200
       }
     ]
@@ -17,7 +17,7 @@
     "outputs": [
       {
         "name": "wait_test_url",
-        "value": "<inferno_base_url>/custom/paired_suite_b/resume?xyz=one"
+        "value": "<INFERNO_BASE_URL>/custom/paired_suite_b/resume?xyz=one"
       }
     ]
   },
@@ -28,7 +28,7 @@
       {
         "direction": "outgoing",
         "verb": "get",
-        "url": "<inferno_base_url>/paired_suite_a/<receiver.session_id>",
+        "url": "<INFERNO_BASE_URL>/paired_suite_a/<receiver.session_id>",
         "status": 200
       }
     ]
@@ -39,7 +39,7 @@
     "outputs": [
       {
         "name": "wait_test_url",
-        "value": "<inferno_base_url>/custom/paired_suite_b/resume?xyz=two"
+        "value": "<INFERNO_BASE_URL>/custom/paired_suite_b/resume?xyz=two"
       }
     ]
   },
@@ -50,7 +50,7 @@
       {
         "direction": "outgoing",
         "verb": "get",
-        "url": "<inferno_base_url>/paired_suite_a/<receiver.session_id>",
+        "url": "<INFERNO_BASE_URL>/paired_suite_a/<receiver.session_id>",
         "status": 200
       }
     ]

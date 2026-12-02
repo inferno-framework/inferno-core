@@ -4,12 +4,12 @@
     "result": "pass",
     "outputs": [
       {
-        "name": "token_value",
-        "value": "He said \"hi\" \\ then left"
+        "name": "resume_url",
+        "value": "<INFERNO_BASE_URL>/custom/script_tokens/resume?xyz=<RANDOM_64_CHAR_HEX>"
       },
       {
-        "name": "resume_url",
-        "value": "<inferno_base_url>/custom/script_tokens/resume?xyz=<RANDOM_64_CHAR_HEX>"
+        "name": "token_value",
+        "value": "He said \"hi\" \\ then left"
       }
     ]
   },

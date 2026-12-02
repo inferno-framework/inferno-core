@@ -59,8 +59,8 @@ module Inferno
             type: :array,
             desc: 'Literal strings or regexes to normalize away before comparing ' \
                   '(URL-encoded form of literal strings will also be normalized). Applied after ' \
-                  'the Inferno base URL and ISO 8601 timestamps are replaced with <inferno_base_url> ' \
-                  'and <TIMESTAMP>, and before 64-character lowercase hex values are replaced with ' \
+                  'ISO 8601 timestamps are replaced with <TIMESTAMP>, and before the Inferno base URL ' \
+                  'and 64-character lowercase hex values are replaced with <INFERNO_BASE_URL> and ' \
                   '<RANDOM_64_CHAR_HEX>.'
           },
           only_different_messages: {
@@ -118,19 +118,19 @@ module Inferno
         # '/' or '?', and an encoded ':' ('%3A') followed by a digit starts a port.
         ENCODED_BASE_URL_BOUNDARY = '(?![A-Za-z0-9_~-]|\.[A-Za-z0-9]|%3[Aa]\d)'.freeze
 
-        # The given normalized_strings wrapped in the default normalizations: values that vary by
-        # run or by the Inferno being run against come first so that the given rules can refer to
-        # their placeholders, and catch-all rules come last so that more specific given rules
-        # matching the same values take precedence.
+        # The given normalized_strings wrapped in the default normalizations: timestamps come first
+        # so that the given rules can refer to their placeholder. The base URL and catch-all rules
+        # come after so that given rules see the raw text and take precedence, e.g., for canonical
+        # URLs that start with the base URL only when run against that Inferno.
         def self.standard_normalized_strings(normalized_strings, inferno_base_url, default_normalizations: true)
           return Array(normalized_strings) unless default_normalizations
 
-          leading_rules = [TIMESTAMP_NORMALIZATION]
+          trailing_rules = [RANDOM_64_CHAR_HEX_NORMALIZATION]
           if inferno_base_url.present?
-            leading_rules.unshift({ 'patterns' => inferno_base_url_patterns(inferno_base_url),
-                                    'replacement' => '<inferno_base_url>' })
+            trailing_rules.unshift({ 'patterns' => inferno_base_url_patterns(inferno_base_url),
+                                     'replacement' => '<INFERNO_BASE_URL>' })
           end
-          leading_rules + Array(normalized_strings) + [RANDOM_64_CHAR_HEX_NORMALIZATION]
+          [TIMESTAMP_NORMALIZATION] + Array(normalized_strings) + trailing_rules
         end
 
         # Regex pattern strings for each form of the base URL, as is and URL-encoded (regex patterns
