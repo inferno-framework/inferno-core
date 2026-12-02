@@ -1,5 +1,23 @@
 [
   {
+    "test_group_id": "script_tokens-use_value",
+    "result": "pass",
+    "inputs": [
+      {
+        "name": "json_file_input",
+        "value": "{\n  \"note\": \"He said \\\"hi\\\" \\\\ then left\"\n}\n"
+      },
+      {
+        "name": "json_mapping_input",
+        "value": "{\"note\":\"He said \\\"hi\\\" \\\\ then left\"}"
+      },
+      {
+        "name": "text_file_input",
+        "value": "note: He said \"hi\" \\ then left\n"
+      }
+    ]
+  },
+  {
     "test_id": "script_tokens-use_value-json_file_input",
     "result": "pass",
     "inputs": [
@@ -44,24 +62,6 @@
       {
         "type": "info",
         "message": "text_file_input: note: He said \"hi\" \\ then left"
-      }
-    ]
-  },
-  {
-    "test_group_id": "script_tokens-use_value",
-    "result": "pass",
-    "inputs": [
-      {
-        "name": "json_file_input",
-        "value": "{\n  \"note\": \"He said \\\"hi\\\" \\\\ then left\"\n}\n"
-      },
-      {
-        "name": "json_mapping_input",
-        "value": "{\"note\":\"He said \\\"hi\\\" \\\\ then left\"}"
-      },
-      {
-        "name": "text_file_input",
-        "value": "note: He said \"hi\" \\ then left\n"
       }
     ]
   }

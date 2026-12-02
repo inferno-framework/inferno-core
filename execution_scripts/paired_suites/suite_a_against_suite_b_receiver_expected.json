@@ -1,5 +1,13 @@
 [
   {
+    "test_suite_id": "paired_suite_a",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "paired_suite_a-wait_for_signals",
+    "result": "pass"
+  },
+  {
     "test_id": "paired_suite_a-wait_for_signals-wait_for_signal_one",
     "result": "pass",
     "outputs": [
@@ -28,13 +36,5 @@
         "value": "<INFERNO_BASE_URL>/custom/paired_suite_a/resume?xyz=three"
       }
     ]
-  },
-  {
-    "test_group_id": "paired_suite_a-wait_for_signals",
-    "result": "pass"
-  },
-  {
-    "test_suite_id": "paired_suite_a",
-    "result": "pass"
   }
 ]

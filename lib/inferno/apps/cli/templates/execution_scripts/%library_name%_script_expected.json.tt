@@ -1,15 +1,47 @@
 [
   {
+    "test_suite_id": "<%= test_suite_id %>",
+    "result": "pass",
+    "inputs": [
+      {
+        "name": "credentials",
+        "value": "{\"auth_type\":\"public\",\"access_token\":\"SAMPLE_TOKEN\",\"issue_time\":\"<TIMESTAMP>\",\"name\":\"credentials\"}"
+      },
+      {
+        "name": "patient_id",
+        "value": "85"
+      },
+      {
+        "name": "url",
+        "value": "https://inferno.healthit.gov/reference-server/r4"
+      }
+    ]
+  },
+  {
+    "test_group_id": "<%= test_suite_id %>-capability_statement",
+    "result": "pass",
+    "inputs": [
+      {
+        "name": "credentials",
+        "value": "{\"auth_type\":\"public\",\"access_token\":\"SAMPLE_TOKEN\",\"issue_time\":\"<TIMESTAMP>\",\"name\":\"credentials\"}"
+      },
+      {
+        "name": "url",
+        "value": "https://inferno.healthit.gov/reference-server/r4"
+      }
+    ]
+  },
+  {
     "test_id": "<%= test_suite_id %>-capability_statement-capability_statement_read",
     "result": "pass",
     "inputs": [
       {
-        "name": "url",
-        "value": "https://inferno.healthit.gov/reference-server/r4"
-      },
-      {
         "name": "credentials",
         "value": "{\"auth_type\":\"public\",\"access_token\":\"SAMPLE_TOKEN\",\"issue_time\":\"<TIMESTAMP>\",\"name\":\"credentials\"}"
+      },
+      {
+        "name": "url",
+        "value": "https://inferno.healthit.gov/reference-server/r4"
       }
     ],
     "requests": [
@@ -22,16 +54,20 @@
     ]
   },
   {
-    "test_group_id": "<%= test_suite_id %>-capability_statement",
+    "test_group_id": "<%= test_suite_id %>-patient_group",
     "result": "pass",
     "inputs": [
       {
-        "name": "url",
-        "value": "https://inferno.healthit.gov/reference-server/r4"
-      },
-      {
         "name": "credentials",
         "value": "{\"auth_type\":\"public\",\"access_token\":\"SAMPLE_TOKEN\",\"issue_time\":\"<TIMESTAMP>\",\"name\":\"credentials\"}"
+      },
+      {
+        "name": "patient_id",
+        "value": "85"
+      },
+      {
+        "name": "url",
+        "value": "https://inferno.healthit.gov/reference-server/r4"
       }
     ]
   },
@@ -40,16 +76,16 @@
     "result": "pass",
     "inputs": [
       {
+        "name": "credentials",
+        "value": "{\"auth_type\":\"public\",\"access_token\":\"SAMPLE_TOKEN\",\"issue_time\":\"<TIMESTAMP>\",\"name\":\"credentials\"}"
+      },
+      {
         "name": "patient_id",
         "value": "85"
       },
       {
         "name": "url",
         "value": "https://inferno.healthit.gov/reference-server/r4"
-      },
-      {
-        "name": "credentials",
-        "value": "{\"auth_type\":\"public\",\"access_token\":\"SAMPLE_TOKEN\",\"issue_time\":\"<TIMESTAMP>\",\"name\":\"credentials\"}"
       }
     ],
     "requests": [
@@ -66,18 +102,22 @@
     "result": "pass",
     "inputs": [
       {
-        "name": "url",
-        "value": "https://inferno.healthit.gov/reference-server/r4"
-      },
-      {
         "name": "credentials",
         "value": "{\"auth_type\":\"public\",\"access_token\":\"SAMPLE_TOKEN\",\"issue_time\":\"<TIMESTAMP>\",\"name\":\"credentials\"}"
+      },
+      {
+        "name": "url",
+        "value": "https://inferno.healthit.gov/reference-server/r4"
       }
     ],
     "messages": [
       {
-        "type": "info",
-        "message": "Patient/85: Patient.meta.profile[0]: A definition could not be found for Canonical URL 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient'"
+        "type": "warning",
+        "message": "Patient/85: Patient.identifier[2].type: None of the codings provided are in the value set 'IdentifierType' (http://hl7.org/fhir/ValueSet/identifier-type|4.0.1), and a coding should come from this value set unless it has no suitable code (note that the validator cannot judge what is suitable) (codes = http://terminology.hl7.org/CodeSystem/v2-0203#SS)"
+      },
+      {
+        "type": "warning",
+        "message": "Patient/85: Patient.meta.profile[0]: Profile reference 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient' has not been checked because it could not be found, and the validator is set to not fetch unknown profiles"
       },
       {
         "type": "info",
@@ -92,12 +132,8 @@
         "message": "Patient/85: Patient.extension[2]: Unknown extension http://hl7.org/fhir/us/core/StructureDefinition/us-core-birthsex"
       },
       {
-        "type": "warning",
-        "message": "Patient/85: Patient.identifier[2].type: None of the codings provided are in the value set 'IdentifierType' (http://hl7.org/fhir/ValueSet/identifier-type|4.0.1), and a coding should come from this value set unless it has no suitable code (note that the validator cannot judge what is suitable) (codes = http://terminology.hl7.org/CodeSystem/v2-0203#SS)"
-      },
-      {
-        "type": "warning",
-        "message": "Patient/85: Patient.meta.profile[0]: Profile reference 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient' has not been checked because it could not be found, and the validator is set to not fetch unknown profiles"
+        "type": "info",
+        "message": "Patient/85: Patient.meta.profile[0]: A definition could not be found for Canonical URL 'http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient'"
       }
     ],
     "requests": [
@@ -106,42 +142,6 @@
         "verb": "get",
         "url": "https://inferno.healthit.gov/reference-server/r4/Patient/85",
         "status": 200
-      }
-    ]
-  },
-  {
-    "test_group_id": "<%= test_suite_id %>-patient_group",
-    "result": "pass",
-    "inputs": [
-      {
-        "name": "patient_id",
-        "value": "85"
-      },
-      {
-        "name": "url",
-        "value": "https://inferno.healthit.gov/reference-server/r4"
-      },
-      {
-        "name": "credentials",
-        "value": "{\"auth_type\":\"public\",\"access_token\":\"SAMPLE_TOKEN\",\"issue_time\":\"<TIMESTAMP>\",\"name\":\"credentials\"}"
-      }
-    ]
-  },
-  {
-    "test_suite_id": "<%= test_suite_id %>",
-    "result": "pass",
-    "inputs": [
-      {
-        "name": "url",
-        "value": "https://inferno.healthit.gov/reference-server/r4"
-      },
-      {
-        "name": "credentials",
-        "value": "{\"auth_type\":\"public\",\"access_token\":\"SAMPLE_TOKEN\",\"issue_time\":\"<TIMESTAMP>\",\"name\":\"credentials\"}"
-      },
-      {
-        "name": "patient_id",
-        "value": "85"
       }
     ]
   }

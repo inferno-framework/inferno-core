@@ -1,5 +1,9 @@
 [
   {
+    "test_group_id": "script_tokens-provide_value",
+    "result": "pass"
+  },
+  {
     "test_id": "script_tokens-provide_value-wait_with_value",
     "result": "pass",
     "outputs": [
@@ -12,9 +16,5 @@
         "value": "He said \"hi\" \\ then left"
       }
     ]
-  },
-  {
-    "test_group_id": "script_tokens-provide_value",
-    "result": "pass"
   }
 ]

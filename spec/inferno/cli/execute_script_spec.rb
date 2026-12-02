@@ -784,7 +784,7 @@ RSpec.describe Inferno::CLI::ExecuteScript do
       normalized_strings = instance.send(:compare_options, '/tmp/expected.json')[:normalized_strings]
 
       url = "#{inferno_host}/custom/#{session_id}/resume?token=abc123"
-      expect(Inferno::CLI::Session::SessionCompare.normalize_string("resume at #{url}", normalized_strings))
+      expect(Inferno::CLI::Session::SessionCompare::Normalizer.new(normalized_strings).normalize("resume at #{url}"))
         .to eq('resume at <INFERNO_BASE_URL>/<RESUME_PATH>')
     end
 
@@ -794,8 +794,8 @@ RSpec.describe Inferno::CLI::ExecuteScript do
       config = base_config.merge('comparison_config' => { 'normalized_strings' => [rule] })
       normalized_strings = build_instance(config).send(:compare_options, '/tmp/expected.json')[:normalized_strings]
 
-      expect(Inferno::CLI::Session::SessionCompare.normalize_string("#{canonical} at #{inferno_host}/custom",
-                                                                    normalized_strings))
+      expect(Inferno::CLI::Session::SessionCompare::Normalizer.new(normalized_strings)
+               .normalize("#{canonical} at #{inferno_host}/custom"))
         .to eq('<CANONICAL> at <INFERNO_BASE_URL>/custom')
     end
 
@@ -805,7 +805,8 @@ RSpec.describe Inferno::CLI::ExecuteScript do
       normalized_strings = build_instance(config).send(:compare_options, '/tmp/expected.json')[:normalized_strings]
       hex64 = SecureRandom.hex(32)
 
-      expect(Inferno::CLI::Session::SessionCompare.normalize_string("token=#{hex64} id=#{hex64}", normalized_strings))
+      expect(Inferno::CLI::Session::SessionCompare::Normalizer.new(normalized_strings)
+               .normalize("token=#{hex64} id=#{hex64}"))
         .to eq('token=<TOKEN> id=<RANDOM_64_CHAR_HEX>')
     end
 
@@ -1241,6 +1242,13 @@ RSpec.describe Inferno::CLI::ExecuteScript do
       end
     end
 
+    ['1.01', ['1.01']].each do |start_run|
+      it "exits 1 when a step's start_run is #{start_run.inspect}" do
+        expect_exit_with_error(step_config({ 'start_run' => start_run }),
+                               /Step 1 .* has start_run .*; use a mapping with runnable and inputs/)
+      end
+    end
+
     %w[http_get command].each do |key|
       [nil, ''].each do |value|
         it "exits 1 when a step's #{key} is #{value.inspect}" do
@@ -1289,6 +1297,13 @@ RSpec.describe Inferno::CLI::ExecuteScript do
     it 'exits 1 when an alternate expected file entry has no file' do
       expect_exit_with_error(config_with_alternate({ 'when' => [valid_condition] }),
                              /Alternate expected file 1 for session '#{suite_id}' must have a file\./)
+    end
+
+    [2024, { 'a' => 1 }].each do |file|
+      it "exits 1 when an alternate expected file entry's file is #{file.inspect}" do
+        expect_exit_with_error(config_with_alternate({ 'file' => file, 'when' => [valid_condition] }),
+                               /Alternate expected file 1 for session '#{suite_id}' must have a file\./)
+      end
     end
 
     [nil, [], { 'field' => 'inferno_base_url', 'matches' => 'x' }].each do |when_value|
@@ -1409,6 +1424,7 @@ RSpec.describe Inferno::CLI::ExecuteScript do
 
       it 'does not exit for valid rules' do
         rules = ['plain', 4567, '/code=\\w+/i', { 'pattern' => '/a/', 'replacement' => '<A>' },
+                 { 'pattern' => '/d/', 'replacement' => nil },
                  { 'patterns' => ['b', '/c/'] }]
         expect { build_instance(single_session_config({ 'normalized_strings' => rules })) }.to_not raise_error
       end

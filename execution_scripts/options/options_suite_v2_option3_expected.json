@@ -1,5 +1,32 @@
 [
   {
+    "test_suite_id": "options",
+    "result": "pass",
+    "inputs": [
+      {
+        "name": "all_versions_input",
+        "value": "ig version 1 not selected"
+      },
+      {
+        "name": "v1_input"
+      },
+      {
+        "name": "v2_input",
+        "value": "unused"
+      }
+    ]
+  },
+  {
+    "test_group_id": "options-all_versions_group",
+    "result": "pass",
+    "inputs": [
+      {
+        "name": "all_versions_input",
+        "value": "ig version 1 not selected"
+      }
+    ]
+  },
+  {
     "test_id": "options-all_versions_group-all_versions_test1",
     "result": "pass",
     "inputs": [
@@ -20,14 +47,12 @@
     ]
   },
   {
-    "test_group_id": "options-all_versions_group",
-    "result": "pass",
-    "inputs": [
-      {
-        "name": "all_versions_input",
-        "value": "ig version 1 not selected"
-      }
-    ]
+    "test_group_id": "options-display_options_group",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "options-display_options_group-simulation_verification_group",
+    "result": "pass"
   },
   {
     "test_id": "options-display_options_group-simulation_verification_group-simulation_verification_test",
@@ -38,12 +63,14 @@
     "result": "pass"
   },
   {
-    "test_group_id": "options-display_options_group-simulation_verification_group",
-    "result": "pass"
-  },
-  {
-    "test_group_id": "options-display_options_group",
-    "result": "pass"
+    "test_group_id": "options-v2_group",
+    "result": "pass",
+    "inputs": [
+      {
+        "name": "v2_input",
+        "value": "unused"
+      }
+    ]
   },
   {
     "test_id": "options-v2_group-v2_test1",
@@ -59,33 +86,6 @@
     "test_id": "options-v2_group-v2_test2",
     "result": "pass",
     "inputs": [
-      {
-        "name": "v2_input",
-        "value": "unused"
-      }
-    ]
-  },
-  {
-    "test_group_id": "options-v2_group",
-    "result": "pass",
-    "inputs": [
-      {
-        "name": "v2_input",
-        "value": "unused"
-      }
-    ]
-  },
-  {
-    "test_suite_id": "options",
-    "result": "pass",
-    "inputs": [
-      {
-        "name": "all_versions_input",
-        "value": "ig version 1 not selected"
-      },
-      {
-        "name": "v1_input"
-      },
       {
         "name": "v2_input",
         "value": "unused"

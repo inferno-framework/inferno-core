@@ -1,12 +1,8 @@
 [
   {
-    "test_id": "dev_validator-patient_group-patient_read_test",
+    "test_group_id": "dev_validator-patient_group",
     "result": "pass",
     "inputs": [
-      {
-        "name": "url",
-        "value": "http://inferno.healthit.gov/reference-server/r4"
-      },
       {
         "name": "access_token",
         "value": "SAMPLE_TOKEN"
@@ -14,6 +10,32 @@
       {
         "name": "patient_id",
         "value": "85"
+      },
+      {
+        "name": "patient_json",
+        "value": "<too large to compare>"
+      },
+      {
+        "name": "url",
+        "value": "http://inferno.healthit.gov/reference-server/r4"
+      }
+    ]
+  },
+  {
+    "test_id": "dev_validator-patient_group-patient_read_test",
+    "result": "pass",
+    "inputs": [
+      {
+        "name": "access_token",
+        "value": "SAMPLE_TOKEN"
+      },
+      {
+        "name": "patient_id",
+        "value": "85"
+      },
+      {
+        "name": "url",
+        "value": "http://inferno.healthit.gov/reference-server/r4"
       }
     ],
     "requests": [
@@ -30,16 +52,16 @@
     "result": "pass",
     "inputs": [
       {
-        "name": "url",
-        "value": "http://inferno.healthit.gov/reference-server/r4"
-      },
-      {
         "name": "access_token",
         "value": "SAMPLE_TOKEN"
       },
       {
         "name": "patient_id",
         "value": "85"
+      },
+      {
+        "name": "url",
+        "value": "http://inferno.healthit.gov/reference-server/r4"
       }
     ],
     "messages": [
@@ -62,10 +84,6 @@
     "result": "pass",
     "inputs": [
       {
-        "name": "url",
-        "value": "http://inferno.healthit.gov/reference-server/r4"
-      },
-      {
         "name": "access_token",
         "value": "SAMPLE_TOKEN"
       },
@@ -76,34 +94,16 @@
       {
         "name": "patient_json",
         "value": "<too large to compare>"
+      },
+      {
+        "name": "url",
+        "value": "http://inferno.healthit.gov/reference-server/r4"
       }
     ],
     "messages": [
       {
         "type": "warning",
         "message": "Patient/example: Patient.extension[5].value.ofType(CodeableConcept): None of the codings provided are in the value set 'Gender Identity' (http://cts.nlm.nih.gov/fhir/ValueSet/2.16.840.1.113762.1.4.1021.32|20220316), and a coding should come from this value set unless it has no suitable code (note that the validator cannot judge what is suitable) (codes = http://terminology.hl7.org/CodeSystem/v3-NullFlavor#UNK)"
-      }
-    ]
-  },
-  {
-    "test_group_id": "dev_validator-patient_group",
-    "result": "pass",
-    "inputs": [
-      {
-        "name": "url",
-        "value": "http://inferno.healthit.gov/reference-server/r4"
-      },
-      {
-        "name": "access_token",
-        "value": "SAMPLE_TOKEN"
-      },
-      {
-        "name": "patient_id",
-        "value": "85"
-      },
-      {
-        "name": "patient_json",
-        "value": "<too large to compare>"
       }
     ]
   }

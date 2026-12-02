@@ -198,7 +198,7 @@ module Inferno
       LOG_INTERVAL_SECONDS = 30
 
       ScriptSession = Struct.new(
-        :key, :suite_id, :session_id, :short_id_map,
+        :key, :suite_id, :session_id, :short_id_map, :test_suite,
         keyword_init: true
       )
 
@@ -308,9 +308,17 @@ module Inferno
           return if value.is_a?(String) && STEP_ACTIONS.include?(value.upcase)
 
           "#{label} has action #{value.inspect}; use #{STEP_ACTIONS.join(', ')}."
-        elsif key != 'start_run' && value.to_s.blank?
+        elsif key == 'start_run'
+          start_run_value_error(value, label)
+        elsif value.to_s.blank?
           "#{label} must have a value for #{key}."
         end
+      end
+
+      def start_run_value_error(value, label)
+        return if value.nil? || value.is_a?(Hash)
+
+        "#{label} has start_run #{value.inspect}; use a mapping with runnable and inputs."
       end
 
       def validate_commands_allowed!
@@ -503,7 +511,7 @@ module Inferno
       end
 
       def alternate_errors(alt, label)
-        return ["#{label.upcase_first} must have a file."] unless alt.is_a?(Hash) && alt['file'].present?
+        return ["#{label.upcase_first} must have a file."] unless alternate_file(alt)
         unless alt['when'].is_a?(Array) && alt['when'].present?
           return ["#{label.upcase_first} must have a when list of conditions."]
         end
@@ -550,10 +558,14 @@ module Inferno
         %w[configuration_messages inferno_base_url].include?(field) || field.match?(/\Ainputs\..+/)
       end
 
+      def alternate_file(alt)
+        alt['file'] if alt.is_a?(Hash) && alt['file'].is_a?(String) && alt['file'].present?
+      end
+
       def candidate_expected_files
         alternate_expected_file_configs.flat_map do |key, alternates|
           alternate_files = alternates.filter_map do |alt|
-            File.expand_path(alt['file'], yaml_directory) if alt.is_a?(Hash) && alt['file'].present?
+            File.expand_path(alternate_file(alt), yaml_directory) if alternate_file(alt)
           end
           [resolve_expected_file(key)] + alternate_files
         end.uniq
@@ -602,7 +614,8 @@ module Inferno
           key: key,
           suite_id: session_details['test_suite_id'],
           session_id: session_details['id'],
-          short_id_map: extract_short_ids_from_session_details(session_details)
+          short_id_map: extract_short_ids_from_session_details(session_details),
+          test_suite: session_details['test_suite']
         )
         warn "Session created: #{session_details['id']}"
         warn "  Available at #{session_display_url(script_session)}"
@@ -1274,7 +1287,9 @@ module Inferno
           matched = cmp.results_match?
           warn "  Comparing against #{File.basename(expected_file)}"
           warn "  Actual results matched expected results? #{matched}"
-          return update_expected_results(session_compare_options, cmp.session_results) if options[:update_expected]
+          if options[:update_expected]
+            return update_expected_results(session, session_compare_options, cmp.session_results)
+          end
 
           unless matched
             warn_if_older_format(cmp.expected_results)
@@ -1285,7 +1300,7 @@ module Inferno
         else
           warn "  Expected results file not found; writing actual results to #{expected_file}"
           results = Session::SessionResults.new(session.session_id, options).results_for_session(session.session_id)
-          write_expected_results(session_compare_options, results)
+          write_expected_results(session, session_compare_options, results)
           options[:update_expected].present?
         end
       end
@@ -1301,16 +1316,16 @@ module Inferno
 
       # Expected results are stored normalized so that regenerating them only changes the file
       # when compared content changes.
-      def write_expected_results(session_compare_options, results)
+      def write_expected_results(session, session_compare_options, results)
         File.write(session_compare_options[:expected_results_file],
-                   stored_expected_results(session_compare_options, results))
+                   stored_expected_results(session, session_compare_options, results))
       end
 
       # Rewrites the expected results file whenever its stored content would change, even if
       # the results match (e.g., a file in an older format or written with other normalizations).
-      def update_expected_results(session_compare_options, results)
+      def update_expected_results(session, session_compare_options, results)
         expected_file = session_compare_options[:expected_results_file]
-        content = stored_expected_results(session_compare_options, results)
+        content = stored_expected_results(session, session_compare_options, results)
         if File.read(expected_file) == content
           warn '  Expected results already up to date'
         else
@@ -1322,9 +1337,10 @@ module Inferno
 
       # The fields of comparisons the script turns off aren't stored, so that values it doesn't
       # compare don't change the file.
-      def stored_expected_results(session_compare_options, results)
+      def stored_expected_results(session, session_compare_options, results)
         Session::SessionCompare.stored_results_json(results, session_compare_options[:normalized_strings],
-                                                    omitted_fields: session_compare_options[:omitted_fields])
+                                                    omitted_fields: session_compare_options[:omitted_fields],
+                                                    test_suite: session.test_suite)
       end
 
       # Session ids differ between runs and can appear anywhere in results (e.g., in
