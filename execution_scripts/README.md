@@ -27,15 +27,10 @@ the expected results file.
 
 ## Updating Expected Results
 
-When a change intentionally alters results, run the affected scripts with
-`--update-expected` (`-u`). Expected results files that don't match are
-overwritten with the actual results (pretty-printed) instead of writing
-actual results and comparison files, and the comparison is treated as passing.
-Review the changes with `git diff` before committing.
-
-```
-bundle exec inferno execute_script -u execution_scripts/path/to/script.yaml
-```
+See [Scripting Suite Execution](https://inferno-framework.github.io/docs/advanced-test-features/scripting-execution.html)
+for how results are compared, normalized, and stored in expected results files, and how
+to update expected results with `--update-expected` (`-u`) when a change intentionally
+alters them.
 
 ## Cleaning Up Result Files
 
