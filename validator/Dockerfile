@@ -37,11 +37,10 @@ RUN wget -O validator-wrapper.jar "https://github.com/hapifhir/org.hl7.fhir.vali
 ENV ENVIRONMENT=prod
 ENV SESSION_CACHE_IMPLEMENTATION=PassiveExpiringSessionCache
 ENV SESSION_CACHE_DURATION=-1
-# disable terminology caches on tx.fhir.org because they are not long-running like validator sessions
-ENV TERMINOLOGY_CLIENT_USE_CACHE_ID=false
 ENV VALIDATION_SERVICE_PRESETS_FILE_PATH=ignore-this-do-not-load-presets
 # By default, java will be run using the G10s GC and assigned 79% of the system's available memory
-ENV JAVA_OPTS="-XX:+UnlockExperimentalVMOptions -XX:InitialRAMPercentage=79 -XX:MinRAMPercentage=79 -XX:MaxRAMPercentage=79 -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:+UseStringDeduplication -XX:+CrashOnOutOfMemoryError "
+# temporarily add "-XX:-UseBASE64Intrinsics" to resolve security issues - can be removed once the underlying issues have been resolved in validator-wrapper (see https://github.com/hapifhir/org.hl7.fhir.validator-wrapper/blob/master/Dockerfile#L34)
+ENV JAVA_OPTS="-XX:+UnlockExperimentalVMOptions -XX:InitialRAMPercentage=79 -XX:MinRAMPercentage=79 -XX:MaxRAMPercentage=79 -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:+UseStringDeduplication -XX:+CrashOnOutOfMemoryError -XX:-UseBASE64Intrinsics "
 
 EXPOSE 3500
 
