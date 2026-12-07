@@ -36,6 +36,9 @@ module Inferno
           get '/:id/last_test_run',
               to: Inferno::Web::Controllers::TestSessions::LastTestRun,
               as: :last_test_run
+          delete '/:id/active_test_run',
+                 to: Inferno::Web::Controllers::TestSessions::CancelActiveTestRun,
+                 as: :cancel_active_test_run
           get '/:id/results',
               to: Inferno::Web::Controllers::TestSessions::Results::Index,
               as: :results

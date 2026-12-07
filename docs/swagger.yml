@@ -373,6 +373,25 @@ paths:
           description: "Success, or null if no test run exists for this session"
           schema:
             $ref: "#/definitions/TestRun"
+  /test_sessions/{test_session_id}/active_test_run:
+    delete:
+      tags:
+      - "Test Run"
+      summary: "Cancel the active test run for a test session"
+      description: "Cancels the session's active (queued, running, or waiting) test run, with the same behavior as DELETE /test_runs/{test_run_id}. Does not require the test run id, so a client that did not receive the response to POST /test_runs can still cancel the run it started. Idempotent: returns 204 with no body in all non-error cases, including when the session has no active test run or its test run is already being cancelled."
+      parameters:
+      - in: "path"
+        type: "string"
+        name: "test_session_id"
+        description: "ID of the test session"
+        required: true
+      responses:
+        "204":
+          description: "Success"
+        "404":
+          description: "Test session not found"
+        "500":
+          description: "Unexpected error"
   /test_sessions/{test_session_id}/results/{result_id}/io/{type}/{name}:
     get:
       tags:
