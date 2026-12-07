@@ -101,4 +101,35 @@ RSpec.describe Inferno::Repositories::TestRuns do
       end
     end
   end
+
+  describe '#active_test_run_for_session' do
+    it 'returns the test run which is not done' do
+      repo.mark_as_running(test_run.id)
+
+      expect(repo.active_test_run_for_session(test_session.id)&.id).to eq(test_run.id)
+    end
+
+    it 'returns nil when all test runs are done' do
+      repo.mark_as_done(test_run.id)
+
+      expect(repo.active_test_run_for_session(test_session.id)).to be_nil
+    end
+
+    it 'ignores done test runs that were updated more recently' do
+      active_run = repo_create(
+        :test_run,
+        test_session_id: test_session.id,
+        status: 'waiting',
+        created_at: 1.minute.ago,
+        updated_at: 1.minute.ago
+      )
+      repo.mark_as_done(test_run.id)
+
+      expect(repo.active_test_run_for_session(test_session.id)&.id).to eq(active_run.id)
+    end
+
+    it 'returns nil for a session without test runs' do
+      expect(repo.active_test_run_for_session(SecureRandom.uuid)).to be_nil
+    end
+  end
 end
