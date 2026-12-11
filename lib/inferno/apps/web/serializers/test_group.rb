@@ -18,6 +18,8 @@ module Inferno
         field :user_runnable?, name: :user_runnable
         field :optional?, name: :optional
         field :simulation_verification?, name: :is_simulation_verification
+        field :attestation?, name: :is_attestation
+        field :visual_inspection?, name: :is_visual_inspection
         field :tester_initiated_exchange?, name: :is_tester_initiated_exchange
 
         field :test_count do |group, options|

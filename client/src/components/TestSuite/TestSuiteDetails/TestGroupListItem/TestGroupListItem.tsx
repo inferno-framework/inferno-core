@@ -13,7 +13,9 @@ import {
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { Error, Warning } from '@mui/icons-material';
 import {
+  containsAttestation,
   containsTesterInitiatedExchange,
+  containsVisualInspection,
   Request,
   RunnableType,
   Test,
@@ -29,6 +31,8 @@ import TestListItem from '~/components/TestSuite/TestSuiteDetails/TestListItem/T
 import TestRunButton from '~/components/TestSuite/TestRunButton/TestRunButton';
 import useStyles from './styles';
 import SimulationVerificationBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/SimulationVerificationBadge';
+import AttestationBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/AttestationBadge';
+import VisualInspectionBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/VisualInspectionBadge';
 import TesterInitiatedExchangeBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/TesterInitiatedExchangeBadge';
 
 interface TestGroupListItemProps {
@@ -157,7 +161,13 @@ const TestGroupListItem: FC<TestGroupListItemProps> = ({
                     <Typography className={classes.labelText} component="span">
                       {testGroup.title}
                       {testGroup.is_simulation_verification && <SimulationVerificationBadge />}
-                      {/* Reports always show children, so only show the group's own flag */}
+                      {/* Reports always show children, so only show the group's own flags */}
+                      {(view === 'report'
+                        ? testGroup.is_attestation
+                        : containsAttestation(testGroup)) && <AttestationBadge />}
+                      {(view === 'report'
+                        ? testGroup.is_visual_inspection
+                        : containsVisualInspection(testGroup)) && <VisualInspectionBadge />}
                       {(view === 'report'
                         ? testGroup.is_tester_initiated_exchange
                         : containsTesterInitiatedExchange(testGroup)) && (

@@ -6,7 +6,12 @@ import { describe, expect, test } from 'vitest';
 
 import TestGroupListItem from '../TestGroupListItem';
 import NavigableGroupListItem from '../NavigableGroupListItem';
-import { containsTesterInitiatedExchange, TestGroup } from '~/models/testSuiteModels';
+import {
+  containsAttestation,
+  containsTesterInitiatedExchange,
+  containsVisualInspection,
+  TestGroup,
+} from '~/models/testSuiteModels';
 
 describe('TestGroupListItem simulation badge', () => {
   test('accordion header shows badge for simulation verification groups', () => {
@@ -228,5 +233,85 @@ describe('TestGroupListItem tester-initiated exchange badge', () => {
     const partialGroup = { id: 'partial-tg', title: 'Partial Group' } as TestGroup;
 
     expect(containsTesterInitiatedExchange(partialGroup)).toBe(false);
+  });
+});
+
+describe.each([
+  { flag: 'is_attestation', label: 'Attestation', contains: containsAttestation },
+  { flag: 'is_visual_inspection', label: 'Visual Inspection', contains: containsVisualInspection },
+] as const)('TestGroupListItem $label badge', ({ flag, label, contains }) => {
+  const flaggedTest = {
+    id: 'flagged-test',
+    title: 'Flagged Test',
+    inputs: [],
+    short_id: 'ft',
+    outputs: [],
+    [flag]: true,
+  };
+  const baseGroup: TestGroup = {
+    id: 'badge-tg',
+    title: 'Badge Group',
+    inputs: [],
+    short_id: 'bg',
+    test_groups: [],
+    outputs: [],
+    tests: [],
+  };
+
+  test('accordion header shows badge for flagged groups', () => {
+    render(
+      <ThemeProvider>
+        <TestGroupListItem testGroup={{ ...baseGroup, [flag]: true, expanded: true }} view="run" />
+      </ThemeProvider>,
+    );
+
+    const summary = screen.getByTestId('badge-tg-summary');
+    expect(within(summary).getByText(label)).toBeInTheDocument();
+  });
+
+  test('accordion header shows badge when a nested test is flagged', () => {
+    const tg: TestGroup = {
+      ...baseGroup,
+      test_groups: [{ ...baseGroup, id: 'nested-tg', tests: [flaggedTest] }],
+      expanded: true,
+    };
+
+    render(
+      <ThemeProvider>
+        <TestGroupListItem testGroup={tg} view="run" />
+      </ThemeProvider>,
+    );
+
+    const summary = screen.getByTestId('badge-tg-summary');
+    expect(within(summary).getByText(label)).toBeInTheDocument();
+  });
+
+  test('navigable group shows badge when a nested test is flagged', () => {
+    render(
+      <ThemeProvider>
+        <NavigableGroupListItem testGroup={{ ...baseGroup, tests: [flaggedTest] }} />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  test('report view only shows badge for groups flagged directly', () => {
+    render(
+      <BrowserRouter>
+        <ThemeProvider>
+          <TestGroupListItem testGroup={{ ...baseGroup, tests: [flaggedTest] }} view="report" />
+        </ThemeProvider>
+      </BrowserRouter>,
+    );
+
+    const summary = screen.getByTestId('badge-tg-summary');
+    expect(within(summary).queryByText(label)).not.toBeInTheDocument();
+  });
+
+  test('contains helper tolerates groups missing tests or test_groups', () => {
+    const partialGroup = { id: 'partial-tg', title: 'Partial Group' } as TestGroup;
+
+    expect(contains(partialGroup)).toBe(false);
   });
 });
