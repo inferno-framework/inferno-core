@@ -226,7 +226,7 @@ RSpec.describe InfrastructureTest::Suite do
         expect(visual_inspection_group.tests.first.visual_inspection?).to be(true)
       end
 
-      it 'sets simulation_verification, attestation, and visual_inspection when declared with short aliases' do
+      it 'sets simulation_verification and attestation when declared with short aliases' do
         alias_group = Class.new(Inferno::TestGroup) do
           id 'alias_group'
 
@@ -235,7 +235,6 @@ RSpec.describe InfrastructureTest::Suite do
             id 'alias_test'
             simulation_verification
             attestation
-            visual_inspection
 
             run { pass }
           end
@@ -243,7 +242,6 @@ RSpec.describe InfrastructureTest::Suite do
 
         expect(alias_group.tests.first.simulation_verification?).to be(true)
         expect(alias_group.tests.first.attestation?).to be(true)
-        expect(alias_group.tests.first.visual_inspection?).to be(true)
       end
 
       it 'sets tester_initiated_exchange when declared on a test' do

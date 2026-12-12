@@ -353,9 +353,6 @@ module Inferno
         @is_visual_inspection = visual_inspection
       end
 
-      # Alias for {#flag_as_visual_inspection}
-      alias visual_inspection flag_as_visual_inspection
-
       # The test is visual inspection if true
       #
       # @return [Boolean]

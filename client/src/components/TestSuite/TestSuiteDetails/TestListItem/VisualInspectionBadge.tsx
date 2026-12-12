@@ -14,7 +14,7 @@ const VisualInspectionBadge: FC = () => {
         icon={<VisibilityIcon />}
         label="Visual Inspection"
         size="small"
-        className={classes.visualInspectionChip}
+        className={classes.testerVerificationChip}
       />
     </CustomTooltip>
   );

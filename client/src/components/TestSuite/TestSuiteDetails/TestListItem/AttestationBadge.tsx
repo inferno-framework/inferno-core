@@ -14,7 +14,7 @@ const AttestationBadge: FC = () => {
         icon={<PersonIcon />}
         label="Attestation"
         size="small"
-        className={classes.attestationChip}
+        className={classes.testerVerificationChip}
       />
     </CustomTooltip>
   );
