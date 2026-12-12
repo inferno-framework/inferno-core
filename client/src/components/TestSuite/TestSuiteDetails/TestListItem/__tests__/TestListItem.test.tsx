@@ -335,6 +335,76 @@ describe('The TestListItem component', () => {
     });
   });
 
+  describe('Visual Inspection Badge', () => {
+    const outputs: TestOutput[] = [{ name: 'One', value: 'one' }];
+    const inputs: TestInput[] = [{ name: 'two', value: 'two' }];
+
+    it('renders the badge when is_visual_inspection is true', () => {
+      const test: Test = {
+        id: 'test_id',
+        title: 'Test Title',
+        inputs: inputs,
+        short_id: 'short_id',
+        outputs: outputs,
+        user_runnable: false,
+        is_visual_inspection: true,
+      };
+
+      render(
+        <BrowserRouter>
+          <ThemeProvider>
+            <TestListItem test={test} view="run" />
+          </ThemeProvider>
+        </BrowserRouter>,
+      );
+
+      expect(screen.getByText('Visual Inspection')).toBeInTheDocument();
+    });
+
+    it('does not render the badge when is_visual_inspection is false', () => {
+      const test: Test = {
+        id: 'test_id',
+        title: 'Test Title',
+        inputs: inputs,
+        short_id: 'short_id',
+        outputs: outputs,
+        user_runnable: false,
+        is_visual_inspection: false,
+      };
+
+      render(
+        <BrowserRouter>
+          <ThemeProvider>
+            <TestListItem test={test} view="run" />
+          </ThemeProvider>
+        </BrowserRouter>,
+      );
+
+      expect(screen.queryByText('Visual Inspection')).not.toBeInTheDocument();
+    });
+
+    it('does not render the badge when is_visual_inspection is undefined', () => {
+      const test: Test = {
+        id: 'test_id',
+        title: 'Test Title',
+        inputs: inputs,
+        short_id: 'short_id',
+        outputs: outputs,
+        user_runnable: false,
+      };
+
+      render(
+        <BrowserRouter>
+          <ThemeProvider>
+            <TestListItem test={test} view="run" />
+          </ThemeProvider>
+        </BrowserRouter>,
+      );
+
+      expect(screen.queryByText('Visual Inspection')).not.toBeInTheDocument();
+    });
+  });
+
   describe('Tester-Initiated Exchange Badge', () => {
     const outputs: TestOutput[] = [{ name: 'One', value: 'one' }];
     const inputs: TestInput[] = [{ name: 'two', value: 'two' }];

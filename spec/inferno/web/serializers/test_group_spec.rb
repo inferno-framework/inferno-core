@@ -26,7 +26,7 @@ RSpec.describe Inferno::Web::Serializers::TestGroup do
                      'run_as_group', 'user_runnable', 'optional', 'short_title',
                      'short_description', 'input_instructions',
                      'verifies_requirements', 'is_simulation_verification',
-                     'is_tester_initiated_exchange']
+                     'is_attestation', 'is_visual_inspection', 'is_tester_initiated_exchange']
 
     expect(serialized_group.keys).to match_array(expected_keys)
     expect(serialized_group['id']).to eq(group.id.to_s)
@@ -97,6 +97,36 @@ RSpec.describe Inferno::Web::Serializers::TestGroup do
 
     expect(JSON.parse(described_class.render(flagged_group))['is_tester_initiated_exchange']).to be(true)
     expect(JSON.parse(described_class.render(group_with_flagged_test))['is_tester_initiated_exchange']).to be(false)
+  end
+
+  it 'serializes is_attestation from the group flag only' do
+    flagged_group = Class.new(Inferno::TestGroup) do
+      id SecureRandom.uuid
+      flag_as_attestation
+    end
+    group_with_flagged_test = Class.new(Inferno::TestGroup) do
+      id SecureRandom.uuid
+      run_as_group
+      test { flag_as_attestation }
+    end
+
+    expect(JSON.parse(described_class.render(flagged_group))['is_attestation']).to be(true)
+    expect(JSON.parse(described_class.render(group_with_flagged_test))['is_attestation']).to be(false)
+  end
+
+  it 'serializes is_visual_inspection from the group flag only' do
+    flagged_group = Class.new(Inferno::TestGroup) do
+      id SecureRandom.uuid
+      flag_as_visual_inspection
+    end
+    group_with_flagged_test = Class.new(Inferno::TestGroup) do
+      id SecureRandom.uuid
+      run_as_group
+      test { flag_as_visual_inspection }
+    end
+
+    expect(JSON.parse(described_class.render(flagged_group))['is_visual_inspection']).to be(true)
+    expect(JSON.parse(described_class.render(group_with_flagged_test))['is_visual_inspection']).to be(false)
   end
 
   context 'when part of a session' do

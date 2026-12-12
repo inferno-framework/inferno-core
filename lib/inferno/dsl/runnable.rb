@@ -345,6 +345,21 @@ module Inferno
         !!@is_attestation
       end
 
+      # Flag as visual inspection. Tests are not visual inspection by default.
+      #
+      # @param visual_inspection [Boolean]
+      # @return [void]
+      def flag_as_visual_inspection(visual_inspection = true) # rubocop:disable Style/OptionalBooleanParameter
+        @is_visual_inspection = visual_inspection
+      end
+
+      # The test is visual inspection if true
+      #
+      # @return [Boolean]
+      def visual_inspection?
+        !!@is_visual_inspection
+      end
+
       # Flag as tester-initiated exchange. Tests are not tester-initiated exchanges by default.
       #
       # @param tester_initiated_exchange [Boolean]

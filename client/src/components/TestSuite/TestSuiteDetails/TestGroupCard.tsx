@@ -14,6 +14,8 @@ import TestRunButton from '~/components/TestSuite/TestRunButton/TestRunButton';
 import { useTestSessionStore } from '~/store/testSession';
 import useStyles from './styles';
 import SimulationVerificationBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/SimulationVerificationBadge';
+import AttestationBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/AttestationBadge';
+import VisualInspectionBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/VisualInspectionBadge';
 import TesterInitiatedExchangeBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/TesterInitiatedExchangeBadge';
 
 interface TestGroupCardProps {
@@ -51,6 +53,8 @@ const TestGroupCard: FC<TestGroupCardProps> = ({ children, runnable, runTests, v
             {isTestGroup(runnable) && runnable.is_simulation_verification && (
               <SimulationVerificationBadge />
             )}
+            {isTestGroup(runnable) && runnable.is_attestation && <AttestationBadge />}
+            {isTestGroup(runnable) && runnable.is_visual_inspection && <VisualInspectionBadge />}
             {isTestGroup(runnable) && runnable.is_tester_initiated_exchange && (
               <TesterInitiatedExchangeBadge />
             )}
