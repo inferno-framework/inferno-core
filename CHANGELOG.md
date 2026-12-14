@@ -1,3 +1,8 @@
+## 1.7.0
+* ID-304: Execution script updates by @karlnaden in https://github.com/inferno-framework/inferno-core/pull/832
+* ID-320: Validator v1.0.88 Update by @karlnaden in https://github.com/inferno-framework/inferno-core/pull/836
+* ID-327: visual inspection badge by @karlnaden in https://github.com/inferno-framework/inferno-core/pull/838
+
 ## 1.6.0
 * ID-290: wait test request association by @karlnaden in https://github.com/inferno-framework/inferno-core/pull/828
 * ID-292: tester interaction badge by @karlnaden in https://github.com/inferno-framework/inferno-core/pull/829
