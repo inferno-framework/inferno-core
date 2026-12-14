@@ -8,6 +8,18 @@ test('renders HelpModal when visible', () => {
   expect(screen.getByTestId('HelpModal')).toBeVisible();
 });
 
+test('renders the badge legend', () => {
+  renderWithProviders(<HelpModal modalVisible={true} hideModal={() => {}} />);
+
+  expect(screen.getByText('Test Badge Legend')).toBeInTheDocument();
+  [
+    'Simulation Verification',
+    'Attestation',
+    'Visual Inspection',
+    'Tester-Initiated Exchange',
+  ].forEach((label) => expect(screen.getByText(label)).toBeInTheDocument());
+});
+
 test('does not show HelpModal when not visible', () => {
   renderWithProviders(<HelpModal modalVisible={false} hideModal={() => {}} />);
   expect(screen.queryByTestId('HelpModal')).not.toBeInTheDocument();

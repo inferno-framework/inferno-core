@@ -9,7 +9,7 @@ const AttestationBadge: FC = () => {
   const { classes } = useStyles();
 
   return (
-    <CustomTooltip title="Inferno cannot independently verify this behavior. A tester must confirm it.">
+    <CustomTooltip title="Inferno cannot independently verify this behavior. The tester will be asked to confirm it.">
       <Chip
         icon={<PersonIcon />}
         label="Attestation"

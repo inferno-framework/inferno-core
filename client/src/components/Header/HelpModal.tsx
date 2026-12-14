@@ -16,6 +16,10 @@ import {
   Typography,
 } from '@mui/material';
 import ResultIcon from '~/components/TestSuite/TestSuiteDetails/ResultIcon';
+import SimulationVerificationBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/SimulationVerificationBadge';
+import AttestationBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/AttestationBadge';
+import VisualInspectionBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/VisualInspectionBadge';
+import TesterInitiatedExchangeBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/TesterInitiatedExchangeBadge';
 import lightTheme from '~/styles/theme';
 
 export interface HelpModalProps {
@@ -29,6 +33,12 @@ interface IconLegendRow {
   description: string;
   optional?: boolean;
   pending?: boolean;
+}
+
+interface BadgeLegendRow {
+  badge: React.ReactNode;
+  label: string;
+  description: string;
 }
 
 const HelpModal: FC<HelpModalProps> = ({ hideModal, modalVisible }) => {
@@ -93,6 +103,39 @@ const HelpModal: FC<HelpModalProps> = ({ hideModal, modalVisible }) => {
     },
   ];
 
+  const badgeLegend: BadgeLegendRow[] = [
+    {
+      badge: <AttestationBadge />,
+      label: 'Attestation',
+      description:
+        'Inferno cannot independently verify the required behavior and will ask the tester to confirm ' +
+        'that the tested system exhibits it. Evidence supporting the attestation is not ' +
+        'required or expected. Inferno may pause execution and wait for confirmation.',
+    },
+    {
+      badge: <VisualInspectionBadge />,
+      label: 'Visual Inspection',
+      description:
+        'Inferno cannot independently verify the required behavior and will ask the tester to visually ' +
+        'inspect the tested system and report whether it behaves as expected. ' +
+        'Inferno will pause execution and wait for confirmation.',
+    },
+    {
+      badge: <TesterInitiatedExchangeBadge />,
+      label: 'Tester-Initiated Exchange',
+      description:
+        'Inferno will ask the tester to trigger requests to Inferno from within the tested system. ' +
+        'Inferno will pause execution and wait while the tester uses the tested system to send the requests.',
+    },
+    {
+      badge: <SimulationVerificationBadge />,
+      label: 'Simulation Verification',
+      description:
+        "The test verifies the behavior of Inferno's simulation rather than the tested system. " +
+        'No additional tester actions are required.',
+    },
+  ];
+
   return (
     <Dialog
       open={modalVisible}
@@ -142,6 +185,32 @@ const HelpModal: FC<HelpModalProps> = ({ hideModal, modalVisible }) => {
                         isRunning={row.pending}
                       />
                       <Box px={1}>{row.label}</Box>
+                    </TableCell>
+                    <TableCell sx={{ borderBottom: 0 }}>{row.description}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Box>
+        <Box pb={3}>
+          <Typography component="h3" fontWeight="bold" sx={{ mb: 1 }}>
+            Test Badge Legend
+          </Typography>
+          <Typography variant="body2" sx={{ mb: 2 }}>
+            Badges on tests and groups provide additional context, such as identifying groups and
+            tests that need additional actions or input from the tester during execution.
+          </Typography>
+          <TableContainer component={Paper} elevation={0}>
+            <Table size="small" aria-label="badge legend">
+              <TableBody>
+                {badgeLegend.map((row) => (
+                  <TableRow
+                    key={row.label}
+                    sx={{ borderTop: `1px solid ${lightTheme.palette.common.grayLight}` }}
+                  >
+                    <TableCell sx={{ whiteSpace: 'nowrap', borderBottom: 0 }}>
+                      {row.badge}
                     </TableCell>
                     <TableCell sx={{ borderBottom: 0 }}>{row.description}</TableCell>
                   </TableRow>

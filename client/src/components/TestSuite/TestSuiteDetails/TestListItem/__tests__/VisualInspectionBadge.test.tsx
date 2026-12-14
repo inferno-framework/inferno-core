@@ -39,7 +39,7 @@ describe('The VisualInspectionBadge component', () => {
     fireEvent.mouseOver(chip);
 
     const tooltip = await screen.findByText(
-      'Inferno cannot independently verify this behavior. A tester must visually inspect it.',
+      'Inferno cannot independently verify this behavior. The tester will be asked to visually inspect and confirm it.',
     );
     expect(tooltip).not.toBeNull();
   });

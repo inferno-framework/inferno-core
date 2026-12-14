@@ -39,7 +39,7 @@ describe('The TesterInitiatedExchangeBadge component', () => {
     fireEvent.mouseOver(chip);
 
     const tooltip = await screen.findByText(
-      'Requires the system under test to send requests to Inferno.',
+      'The tester will be asked to trigger requests to Inferno from within the tested system.',
     );
     expect(tooltip).not.toBeNull();
   });

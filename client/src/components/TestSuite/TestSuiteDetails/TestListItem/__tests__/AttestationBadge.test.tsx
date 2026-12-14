@@ -39,7 +39,7 @@ describe('The AttestationBadge component', () => {
     fireEvent.mouseOver(chip);
 
     const tooltip = await screen.findByText(
-      'Inferno cannot independently verify this behavior. A tester must confirm it.',
+      'Inferno cannot independently verify this behavior. The tester will be asked to confirm it.',
     );
     expect(tooltip).not.toBeNull();
   });

@@ -9,7 +9,7 @@ const VisualInspectionBadge: FC = () => {
   const { classes } = useStyles();
 
   return (
-    <CustomTooltip title="Inferno cannot independently verify this behavior. A tester must visually inspect it.">
+    <CustomTooltip title="Inferno cannot independently verify this behavior. The tester will be asked to visually inspect and confirm it.">
       <Chip
         icon={<VisibilityIcon />}
         label="Visual Inspection"
