@@ -170,7 +170,7 @@ export default makeStyles()((theme: Theme) => ({
       color: theme.palette.common.orangeDark,
     },
   },
-  attestationChip: {
+  testerVerificationChip: {
     backgroundColor: theme.palette.common.yellowLight,
     color: theme.palette.common.yellowDark,
     fontWeight: 'bold',

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import ThemeProvider from 'components/ThemeProvider';
 import { describe, expect, test } from 'vitest';
 
@@ -27,5 +27,19 @@ describe('The SimulationVerificationBadge component', () => {
     // Check that the PersonIcon SVG is present
     const icon = container.querySelector('.MuiChip-icon');
     expect(icon).toBeDefined();
+  });
+
+  test('it renders the tooltip with the correct text', async () => {
+    render(
+      <ThemeProvider>
+        <SimulationVerificationBadge />
+      </ThemeProvider>,
+    );
+
+    const chip = screen.getByText('Simulation Verification').closest('.MuiChip-root') as Element;
+    fireEvent.mouseOver(chip);
+
+    const tooltip = await screen.findByText("Verifies the behavior of Inferno's simulation.");
+    expect(tooltip).not.toBeNull();
   });
 });

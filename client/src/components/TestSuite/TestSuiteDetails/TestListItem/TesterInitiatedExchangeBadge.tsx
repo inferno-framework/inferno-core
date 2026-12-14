@@ -9,7 +9,7 @@ const TesterInitiatedExchangeBadge: FC = () => {
   const { classes } = useStyles();
 
   return (
-    <CustomTooltip title="Requires the system under test to send requests to Inferno.">
+    <CustomTooltip title="The tester will be asked to trigger requests to Inferno from within the tested system.">
       <Chip
         icon={<SwapHorizIcon />}
         label="Tester-Initiated Exchange"

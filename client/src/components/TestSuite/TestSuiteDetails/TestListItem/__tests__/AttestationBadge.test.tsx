@@ -38,7 +38,9 @@ describe('The AttestationBadge component', () => {
     const chip = screen.getByText('Attestation').closest('.MuiChip-root') as Element;
     fireEvent.mouseOver(chip);
 
-    const tooltip = await screen.findByText('Inferno cannot independently verify this behavior.');
+    const tooltip = await screen.findByText(
+      'The tester will be asked to confirm behavior that Inferno cannot independently verify.',
+    );
     expect(tooltip).not.toBeNull();
   });
 });

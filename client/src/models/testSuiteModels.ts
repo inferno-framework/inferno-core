@@ -203,6 +203,7 @@ export type Test = Runnable & {
   user_runnable?: boolean;
   is_simulation_verification?: boolean;
   is_attestation?: boolean;
+  is_visual_inspection?: boolean;
   is_tester_initiated_exchange?: boolean;
 };
 
@@ -215,6 +216,8 @@ export type TestGroup = Runnable & {
   run_as_group?: boolean;
   user_runnable?: boolean;
   is_simulation_verification?: boolean;
+  is_attestation?: boolean;
+  is_visual_inspection?: boolean;
   is_tester_initiated_exchange?: boolean;
   test_count?: number;
   expanded?: boolean;
@@ -241,12 +244,23 @@ export const isTestGroup = (object: Runnable): object is TestGroup => {
   return 'test_groups' in object && 'tests' in object;
 };
 
-// True if the group or any of its descendant groups or tests is flagged as a
-// tester-initiated exchange. Used where a group's children are hidden or can be.
+type GroupBadgeFlag = 'is_attestation' | 'is_visual_inspection' | 'is_tester_initiated_exchange';
+
+// True if the group or any of its descendant groups or tests has the given flag.
+// Used where a group's children are hidden or can be.
+const containsFlag = (testGroup: TestGroup, flag: GroupBadgeFlag): boolean =>
+  !!testGroup[flag] ||
+  !!testGroup.tests?.some((test) => test[flag]) ||
+  !!testGroup.test_groups?.some((group) => containsFlag(group, flag));
+
+export const containsAttestation = (testGroup: TestGroup): boolean =>
+  containsFlag(testGroup, 'is_attestation');
+
+export const containsVisualInspection = (testGroup: TestGroup): boolean =>
+  containsFlag(testGroup, 'is_visual_inspection');
+
 export const containsTesterInitiatedExchange = (testGroup: TestGroup): boolean =>
-  !!testGroup.is_tester_initiated_exchange ||
-  !!testGroup.tests?.some((test) => test.is_tester_initiated_exchange) ||
-  !!testGroup.test_groups?.some(containsTesterInitiatedExchange);
+  containsFlag(testGroup, 'is_tester_initiated_exchange');
 
 export const isTestSuite = (object: Runnable): object is TestSuite => {
   return 'test_groups' in object && !('tests' in object);

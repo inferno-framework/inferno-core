@@ -586,6 +586,35 @@ module DemoIG_STU1 # rubocop:disable Naming/ClassAndModuleCamelCase
           )
         end
       end
+
+      test do
+        title 'Visually inspect system behavior'
+        description %(
+          Since Inferno cannot independently verify this behavior, this test asks
+          testers to visually inspect the system and report whether it behaves as expected.
+        )
+        flag_as_visual_inspection
+
+        run do
+          identifier = 'visual_inspection_demo'
+          url_suffix = "?xyz=#{identifier}"
+          inspect_true_url = "#{config.options[:attest_true_url]}#{url_suffix}"
+          inspect_false_url = "#{config.options[:attest_false_url]}#{url_suffix}"
+
+          wait(
+            identifier:,
+            message: %(
+              **Visual Inspection**:
+
+              Inspect the system and confirm that it displays the expected behavior.
+
+              [Click here](#{inspect_true_url}) if the system behaves as expected.
+
+              [Click here](#{inspect_false_url}) if the system does **not** behave as expected.
+            )
+          )
+        end
+      end
     end
 
     group do

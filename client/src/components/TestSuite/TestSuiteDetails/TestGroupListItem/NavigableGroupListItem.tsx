@@ -1,12 +1,19 @@
 import React, { FC } from 'react';
 import { Box, Divider, Link, List, ListItem, ListItemText, Typography } from '@mui/material';
 import FolderIcon from '@mui/icons-material/Folder';
-import { containsTesterInitiatedExchange, TestGroup } from '~/models/testSuiteModels';
+import {
+  containsAttestation,
+  containsTesterInitiatedExchange,
+  containsVisualInspection,
+  TestGroup,
+} from '~/models/testSuiteModels';
 import ResultIcon from '~/components/TestSuite/TestSuiteDetails/ResultIcon';
 import { useTestSessionStore } from '~/store/testSession';
 import theme from '~/styles/theme';
 import useStyles from './styles';
 import SimulationVerificationBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/SimulationVerificationBadge';
+import AttestationBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/AttestationBadge';
+import VisualInspectionBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/VisualInspectionBadge';
 import TesterInitiatedExchangeBadge from '~/components/TestSuite/TestSuiteDetails/TestListItem/TesterInitiatedExchangeBadge';
 
 interface NavigableGroupListItemProps {
@@ -44,6 +51,8 @@ const NavigableGroupListItem: FC<NavigableGroupListItemProps> = ({ testGroup }) 
                     {testGroup.title}
                   </Link>
                   {testGroup.is_simulation_verification && <SimulationVerificationBadge />}
+                  {containsAttestation(testGroup) && <AttestationBadge />}
+                  {containsVisualInspection(testGroup) && <VisualInspectionBadge />}
                   {containsTesterInitiatedExchange(testGroup) && <TesterInitiatedExchangeBadge />}
                 </>
               }
