@@ -130,6 +130,22 @@ module Inferno
           .exclude(status: 'done')
           .count.positive?
       end
+
+      # Returns the most recently updated test run for the session which is
+      # not done (i.e., queued, running, waiting, or cancelling), or nil.
+      def active_test_run_for_session(test_session_id)
+        test_run_hash =
+          self.class::Model
+            .where(test_session_id:)
+            .exclude(status: 'done')
+            .order(Sequel.desc(:updated_at))
+            .first
+            &.to_hash
+
+        return nil if test_run_hash.nil?
+
+        build_entity(test_run_hash)
+      end
     end
   end
 end

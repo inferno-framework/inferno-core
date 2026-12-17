@@ -292,6 +292,145 @@ RSpec.describe '/test_sessions' do
     end
   end
 
+  describe '/:id/active_test_run' do
+    let(:test_suite_id) { 'basic' }
+    let(:test_suite) { BasicTestSuite::Suite }
+    let(:test_group_id) { test_suite.groups.first.id }
+    let(:test_runs_repo) { Inferno::Repositories::TestRuns.new }
+    let(:cancel_path) { router.path(:api_test_sessions_cancel_active_test_run, id: test_session.id) }
+
+    context 'when the session has no test runs' do
+      it 'returns 204' do
+        allow(Inferno::Jobs).to receive(:perform)
+
+        delete cancel_path
+
+        expect(last_response.status).to eq(204)
+        expect(last_response.body).to be_empty
+        expect(Inferno::Jobs).to_not have_received(:perform)
+      end
+    end
+
+    context 'when the session does not exist' do
+      it 'returns 404' do
+        delete router.path(:api_test_sessions_cancel_active_test_run, id: SecureRandom.uuid)
+
+        expect(last_response.status).to eq(404)
+      end
+    end
+
+    context 'when the test run is running' do
+      let!(:test_run) do
+        repo_create(:test_run, test_session_id: test_session.id, runnable: { test_group_id: }, status: 'running')
+      end
+
+      it 'returns 204 and marks the test run as cancelling' do
+        allow(Inferno::Jobs).to receive(:perform)
+
+        delete cancel_path
+
+        expect(last_response.status).to eq(204)
+        expect(test_runs_repo.find(test_run.id).status).to eq('cancelling')
+        expect(Inferno::Jobs).to_not have_received(:perform)
+      end
+
+      it 'is idempotent' do
+        delete cancel_path
+        delete cancel_path
+
+        expect(last_response.status).to eq(204)
+        expect(test_runs_repo.find(test_run.id).status).to eq('cancelling')
+      end
+    end
+
+    context 'when the test run is queued' do
+      let!(:test_run) do
+        repo_create(:test_run, test_session_id: test_session.id, runnable: { test_group_id: })
+      end
+
+      it 'marks the test run as cancelling' do
+        delete cancel_path
+
+        expect(last_response.status).to eq(204)
+        expect(test_runs_repo.find(test_run.id).status).to eq('cancelling')
+      end
+    end
+
+    context 'when the test run is done' do
+      let!(:test_run) do
+        repo_create(:test_run, test_session_id: test_session.id, runnable: { test_group_id: }, status: 'done')
+      end
+
+      it 'returns 204 and does not change the test run' do
+        allow(Inferno::Jobs).to receive(:perform)
+
+        delete cancel_path
+
+        expect(last_response.status).to eq(204)
+        expect(test_runs_repo.find(test_run.id).status).to eq('done')
+        expect(Inferno::Jobs).to_not have_received(:perform)
+      end
+    end
+
+    context 'when the test run is waiting' do
+      let!(:test_run) do
+        repo_create(
+          :test_run,
+          test_session_id: test_session.id,
+          runnable: { test_group_id: },
+          status: 'waiting',
+          wait_timeout: Time.now + 5.minutes
+        )
+      end
+      let!(:waiting_result) do
+        repo_create(
+          :result,
+          test_run_id: test_run.id,
+          test_session_id: test_session.id,
+          test_id: test_suite.groups.first.tests.first.id,
+          test_suite_id: nil,
+          test_group_id: nil,
+          result: 'wait'
+        )
+      end
+
+      it 'enqueues a ResumeTestRun job tagged with the source, session, run, and test' do
+        allow(Inferno::Jobs).to receive(:perform)
+
+        delete cancel_path
+
+        expect(last_response.status).to eq(204)
+        expect(Inferno::Jobs).to have_received(:perform).with(
+          Inferno::Jobs::ResumeTestRun,
+          test_run.id,
+          tags: contain_exactly(
+            'source:delete',
+            "session:#{test_session.id}",
+            "run:#{test_group_id}",
+            "test:#{waiting_result.test_id}"
+          )
+        )
+      end
+
+      it 'marks the test run as cancelling before the resume job runs' do
+        allow(Inferno::Jobs).to receive(:perform)
+
+        delete cancel_path
+
+        expect(test_runs_repo.find(test_run.id).status).to eq('cancelling')
+      end
+
+      it 'marks the waiting result as cancelled' do
+        delete cancel_path
+
+        updated_result = Inferno::Repositories::Results.new.find(waiting_result.id)
+
+        expect(updated_result.result).to eq('cancel')
+        expect(updated_result.result_message).to eq('Test cancelled by user')
+      end
+    end
+  end
+
   describe '/:id/session_data/apply_preset' do
     let(:test_suite_id) { 'demo' }
 
