@@ -580,12 +580,16 @@ module Inferno
             Array(result&.dig('requests')).map { |request| request_signature(request) }.sort
           end
 
+          # Built once for both the comparison and to_h, since building them normalizes every URL
+          def request_signatures
+            @request_signatures ||= { expected: sorted_request_signatures(expected_result),
+                                      actual: sorted_request_signatures(actual_result) }
+          end
+
           # Requests are compared as an unordered collection since concurrent requests
           # may be recorded in a different order between runs.
           def request_comparisons
-            @request_comparisons ||= unordered_comparisons(
-              sorted_request_signatures(expected_result), sorted_request_signatures(actual_result)
-            )
+            @request_comparisons ||= unordered_comparisons(request_signatures[:expected], request_signatures[:actual])
           end
 
           # An input or output is compared by its name and value, normalized as when stored.
@@ -598,10 +602,15 @@ module Inferno
               Array(result&.dig('outputs')).map { |output| io_signature('output', output) }).sort
           end
 
+          # Built once for both the comparison and to_h, since building them normalizes every value
+          def io_signatures
+            @io_signatures ||= { expected: sorted_io_signatures(expected_result),
+                                 actual: sorted_io_signatures(actual_result) }
+          end
+
           # Inputs and outputs are compared as an unordered collection.
           def io_comparisons
-            @io_comparisons ||=
-              unordered_comparisons(sorted_io_signatures(expected_result), sorted_io_signatures(actual_result))
+            @io_comparisons ||= unordered_comparisons(io_signatures[:expected], io_signatures[:actual])
           end
 
           def same_io?
@@ -763,8 +772,8 @@ module Inferno
             return {} unless options[:compare_requests]
 
             {
-              expected_requests: expected_result && sorted_request_signatures(expected_result),
-              actual_requests: actual_result && sorted_request_signatures(actual_result)
+              expected_requests: expected_result && request_signatures[:expected],
+              actual_requests: actual_result && request_signatures[:actual]
             }
           end
 
@@ -772,8 +781,8 @@ module Inferno
             return {} unless options[:compare_io]
 
             {
-              expected_io: expected_result && sorted_io_signatures(expected_result),
-              actual_io: actual_result && sorted_io_signatures(actual_result)
+              expected_io: expected_result && io_signatures[:expected],
+              actual_io: actual_result && io_signatures[:actual]
             }
           end
 
