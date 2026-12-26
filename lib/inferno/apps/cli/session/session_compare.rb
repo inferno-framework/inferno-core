@@ -171,8 +171,8 @@ module Inferno
           )
         end
 
-        # Reads an expected results file, returning [results, nil], or [nil, error] unless it holds a
-        # JSON array of result objects.
+        # Reads an expected results file, returning [results, nil], or [nil, error] unless it can be
+        # read and holds a JSON array of result objects.
         def self.read_expected_results(file)
           results = JSON.parse(File.read(file))
           return [results, nil] if results.is_a?(Array) && results.all?(Hash)
@@ -180,6 +180,8 @@ module Inferno
           [nil, "Expected results file '#{file}' must contain a JSON array of results."]
         rescue JSON::ParserError => e
           [nil, "Expected results file '#{file}' is not valid JSON: #{e.message.lines.first.to_s.strip.truncate(200)}"]
+        rescue SystemCallError => e # e.g., a directory or a file without read permission
+          [nil, "Expected results file '#{file}' could not be read: #{e.message}."]
         end
 
         # Reduces results to the fields used in comparison and applies normalized_strings, so that

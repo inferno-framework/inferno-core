@@ -1309,6 +1309,13 @@ RSpec.describe Inferno::CLI::ExecuteScript do
                              /'#{Regexp.escape(alternate)}' is not valid JSON/)
     end
 
+    it 'exits 1 when an expected file is a directory' do
+      file = File.join(dir, 'results')
+      Dir.mkdir(file)
+      expect_exit_with_error(config_with_expected(file),
+                             /'#{Regexp.escape(file)}' could not be read: .*delete it and.*with -u/)
+    end
+
     it 'exits 1 when an alternate expected file entry has no file' do
       expect_exit_with_error(config_with_alternate({ 'when' => [valid_condition] }),
                              /Alternate expected file 1 for session '#{suite_id}' must have a file\./)
@@ -1342,7 +1349,10 @@ RSpec.describe Inferno::CLI::ExecuteScript do
       'a condition with a boolean pattern' =>
         [{ 'field' => 'inferno_base_url', 'matches' => false }, /has a matches value that is not a string; quote/],
       'a condition with a blank pattern' =>
-        [{ 'field' => 'inferno_base_url', 'matches' => '  ' }, /must have matches, not_matches, or both/],
+        [{ 'field' => 'inferno_base_url', 'matches' => '  ' }, /has a blank matches value; remove it/],
+      'a condition with an empty pattern alongside a valid one' =>
+        [{ 'field' => 'inferno_base_url', 'matches' => 'x', 'not_matches' => '' },
+         /has a blank not_matches value; remove it/],
       'a condition with a list pattern' =>
         [{ 'field' => 'inferno_base_url', 'not_matches' => %w[localhost 127.0.0.1] },
          /has a not_matches value that is not a string; quote/],
@@ -1487,6 +1497,24 @@ RSpec.describe Inferno::CLI::ExecuteScript do
         expect_exit_with_error(single_session_config({ key => 'no' }),
                                /comparison_config.#{key} must be true or false/)
       end
+    end
+
+    [['expected.json'], { 'file' => 'expected.json' }, 4567].each do |value|
+      it "exits 1 when expected_results_file is #{value.inspect}" do
+        expect_exit_with_error(single_session_config({ 'expected_results_file' => value }),
+                               /comparison_config.expected_results_file must be a file path/)
+      end
+    end
+
+    it 'exits 1 when alternate_expected_files is a mapping rather than a list' do
+      alternate = { 'file' => 'alt.json', 'when' => [{ 'field' => 'inferno_base_url', 'matches' => 'x' }] }
+      expect_exit_with_error(single_session_config({ 'alternate_expected_files' => alternate }),
+                             /comparison_config.alternate_expected_files must be a list of entries, each starting/)
+    end
+
+    it 'exits 1 when a session expected file setting has the wrong type' do
+      config = multi_session_config({ 'sessions' => { 'sender' => { 'alternate_expected_files' => 'alt.json' } } })
+      expect_exit_with_error(config, /comparison_config.sessions.sender.alternate_expected_files must be a list/)
     end
 
     it 'exits 1 for an unknown setting that does not start with compare_' do

@@ -478,20 +478,36 @@ module Inferno
         end
       end
 
-      # Errors for keys that aren't allowed (with a hint for those that belong elsewhere) and for
-      # boolean settings that aren't true or false.
+      # Errors for keys that aren't allowed (with a hint for those that belong elsewhere), for
+      # boolean settings that aren't true or false, and for expected file settings of the wrong type.
       def comparison_config_errors(config, label, allowed_keys, misplaced_key_hints)
         key_errors = (config.keys.map(&:to_s) - allowed_keys).map do |key|
           next "#{label}.#{key} #{misplaced_key_hints[key]}" if misplaced_key_hints.key?(key)
 
           "#{label} has unknown setting '#{key}'; use #{allowed_keys.join(', ')}."
         end
-        key_errors + (allowed_keys & BOOLEAN_COMPARISON_SETTINGS).filter_map do |setting|
+        boolean_errors = (allowed_keys & BOOLEAN_COMPARISON_SETTINGS).filter_map do |setting|
           value = config[setting]
           next if value.nil? || %w[true false].include?(value.to_s.downcase)
 
           "#{label}.#{setting} must be true or false; found #{value.inspect}."
         end
+        key_errors + boolean_errors + expected_file_setting_errors(config, label, allowed_keys)
+      end
+
+      # Checked before the expected files themselves are, which assumes these types.
+      def expected_file_setting_errors(config, label, allowed_keys)
+        return [] unless allowed_keys.include?('expected_results_file')
+
+        file = config['expected_results_file']
+        alternates = config['alternate_expected_files']
+        [
+          ("#{label}.expected_results_file must be a file path." unless file.nil? || file.is_a?(String)),
+          # e.g., a single entry without its leading '-', which YAML reads as a mapping
+          unless alternates.nil? || alternates.is_a?(Array)
+            "#{label}.alternate_expected_files must be a list of entries, each starting with '-'."
+          end
+        ].compact
       end
 
       def comparison_sessions_errors
@@ -547,11 +563,9 @@ module Inferno
           return ["#{label} has unsupported field '#{condition['field']}'; use #{CONDITION_FIELDS_DESCRIPTION}."]
         end
 
-        # Only nil and blank strings count as missing, so that a YAML boolean (e.g., matches: off) is
-        # reported as needing quotes. Blank strings are missing when evaluated too.
-        patterns = condition.slice('matches', 'not_matches').reject do |_key, pattern|
-          pattern.nil? || (pattern.is_a?(String) && pattern.blank?)
-        end
+        # Only nil counts as missing, so that a YAML boolean (e.g., matches: off) is reported as
+        # needing quotes and a blank pattern is reported rather than ignored.
+        patterns = condition.slice('matches', 'not_matches').compact
         return ["#{label} must have matches, not_matches, or both."] if patterns.empty?
 
         pattern_errors(patterns, label)
@@ -564,6 +578,8 @@ module Inferno
           unless pattern.is_a?(String)
             next "#{label} has a #{key} value that is not a string; quote the pattern (e.g., #{key}: '4567')."
           end
+          # Reported rather than treated as missing: as a regex, '' matches every value and ' ' requires a space
+          next "#{label} has a blank #{key} value; remove it or provide a pattern." if pattern.blank?
 
           condition_regexp(pattern)
           nil

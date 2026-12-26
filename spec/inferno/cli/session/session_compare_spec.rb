@@ -796,6 +796,12 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
     it 'returns an error when the file is not valid JSON' do
       expect(read_content('not json')).to match([nil, /is not valid JSON/])
     end
+
+    it 'returns an error when the file cannot be read' do
+      Dir.mktmpdir do |dir|
+        expect(described_class.read_expected_results(dir)).to match([nil, /could not be read: .*directory/i])
+      end
+    end
   end
 
   describe '#expected_results' do
