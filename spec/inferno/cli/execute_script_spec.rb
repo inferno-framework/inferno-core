@@ -1300,7 +1300,7 @@ RSpec.describe Inferno::CLI::ExecuteScript do
     it 'exits 1 when an expected file does not hold a JSON array of results' do
       file = expected_path('expected.json', { 'matched' => true, 'results' => [] }.to_json)
       expect_exit_with_error(config_with_expected(file),
-                             /'#{Regexp.escape(file)}' must contain a JSON array of results.*Fix or delete/)
+                             /'#{Regexp.escape(file)}' must contain a JSON array of results.*delete it and.*with -u/)
     end
 
     it 'exits 1 when an alternate expected file is not valid JSON' do

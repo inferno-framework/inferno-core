@@ -354,7 +354,10 @@ module Inferno
         malformed = candidate_expected_files.select { |file| File.exist?(file) }.filter_map do |file|
           Session::SessionCompare.read_expected_results(file).last
         end
-        errors << "#{malformed.join(' ')} Fix or delete the file before running the script." if malformed.any?
+        if malformed.any?
+          errors << "#{malformed.join(' ')} Fix the file, or delete it and run the script with -u " \
+                    '(--update-expected) to regenerate it.'
+        end
         return if errors.empty?
 
         exit_with_errors!(errors)
