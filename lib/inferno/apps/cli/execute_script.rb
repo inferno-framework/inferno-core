@@ -65,6 +65,9 @@ module Inferno
     #                                              #    their placeholders (e.g. <NAME.session_id>), and before
     #                                              #    the base URL and 64-character lowercase hex value
     #                                              #    normalizations, so rules see those raw values.
+    #                                              #    A pattern must not match its own replacement, since
+    #                                              #    stored expected results are normalized again when
+    #                                              #    compared.
     #                                              #    potential formats for normalized_strings entries:
     #       - "http://other-value.example.com"     # plain string: replaced with <NORMALIZED>;
     #                                              #    URL-encoded form is also replaced automatically.
@@ -411,7 +414,7 @@ module Inferno
       end
 
       def normalized_string_rule_errors(rule, label)
-        return normalized_string_pattern_errors([rule], label) unless rule.is_a?(Hash)
+        return normalized_string_pattern_errors([rule], label, '<NORMALIZED>') unless rule.is_a?(Hash)
 
         shape_error = normalized_string_rule_shape_error(rule, label)
         return [shape_error] if shape_error
@@ -419,7 +422,7 @@ module Inferno
         patterns = rule.key?('patterns') ? rule['patterns'] : [rule['pattern']]
         return ["#{label} must have a list of patterns."] unless patterns.is_a?(Array) && patterns.any?
 
-        normalized_string_pattern_errors(patterns, label)
+        normalized_string_pattern_errors(patterns, label, rule['replacement'] || '<NORMALIZED>')
       end
 
       def normalized_string_rule_shape_error(rule, label)
@@ -434,17 +437,28 @@ module Inferno
       end
 
       # Patterns are plain strings (numbers are read as their text) or /regex/ strings.
-      def normalized_string_pattern_errors(patterns, label)
+      def normalized_string_pattern_errors(patterns, label, replacement)
         patterns.filter_map do |pattern|
           next "#{label} has a pattern that is not a string: #{pattern.inspect}." unless
             pattern.is_a?(String) || pattern.is_a?(Numeric)
           next "#{label} has an empty pattern." if pattern.to_s.empty?
 
           Session::SessionCompare.parse_pattern_string(pattern.to_s)
-          nil
+          self_matching_pattern_error(pattern.to_s, label, replacement)
         rescue RegexpError => e
           "#{label} has an invalid regex '#{pattern}': #{e.message}."
         end
+      end
+
+      # Expected results are stored normalized and normalized again when compared, so a pattern that
+      # matches its own replacement changes the stored text again and the comparison never matches,
+      # even right after regenerating with -u.
+      def self_matching_pattern_error(pattern, label, replacement)
+        normalizer = Session::SessionCompare::Normalizer.new([{ 'pattern' => pattern, 'replacement' => replacement }])
+        return if normalizer.normalize(replacement) == replacement
+
+        "#{label} has pattern '#{pattern}', which matches its replacement '#{replacement}'; expected results " \
+          'are stored normalized, so it would apply again when comparing. Change the pattern or the replacement.'
       end
 
       def script_comparison_keys

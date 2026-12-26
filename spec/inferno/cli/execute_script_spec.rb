@@ -1437,6 +1437,31 @@ RSpec.describe Inferno::CLI::ExecuteScript do
                           /Rule 1 .* has a replacement that is not a string/)
       end
 
+      it 'exits 1 for a plain string pattern found in its replacement' do
+        expect_rule_error([{ 'pattern' => 'token', 'replacement' => '<token>' }],
+                          /Rule 1 .* has pattern 'token', which matches its replacement '<token>'/)
+      end
+
+      it 'exits 1 for a plain string pattern whose URL-encoded form is found in its replacement' do
+        expect_rule_error([{ 'pattern' => 'a b', 'replacement' => '<a+b>' }],
+                          /Rule 1 .* has pattern 'a b', which matches its replacement '<a\+b>'/)
+      end
+
+      it 'exits 1 for a regex pattern that matches the default replacement' do
+        expect_rule_error(['/[A-Z]{4,}/'],
+                          %r{Rule 1 .* has pattern '/\[A-Z\]\{4,\}/', which matches its replacement '<NORMALIZED>'})
+      end
+
+      it 'exits 1 for a pattern in a patterns list that matches the shared replacement' do
+        expect_rule_error([{ 'patterns' => ['ok', '/PKCE/'], 'replacement' => '<PKCE_VALUE>' }],
+                          %r{Rule 1 .* has pattern '/PKCE/', which matches its replacement})
+      end
+
+      it 'does not exit for a rule that replaces a value with itself' do
+        rules = [{ 'pattern' => 'same', 'replacement' => 'same' }]
+        expect { build_instance(single_session_config({ 'normalized_strings' => rules })) }.to_not raise_error
+      end
+
       it 'does not exit for valid rules' do
         rules = ['plain', 4567, '/code=\\w+/i', { 'pattern' => '/a/', 'replacement' => '<A>' },
                  { 'pattern' => '/d/', 'replacement' => nil },
