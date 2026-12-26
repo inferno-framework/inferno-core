@@ -940,7 +940,7 @@ module Inferno
       # otherwise, return last_test_executed
       def last_completed_from_status(status)
         if status['status'] == 'done'
-          (status['test_id'] || status['test_group_id'] || status['test_suite_id']).to_s
+          Session::SessionCompare.result_id(status).to_s
         else
           status['last_test_executed'].to_s
         end
@@ -1368,8 +1368,7 @@ module Inferno
             next
           end
 
-          file = File.expand_path(alt['file'], yaml_directory)
-          return file
+          return File.expand_path(alternate_file(alt), yaml_directory)
         end
 
         default_file

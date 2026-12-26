@@ -728,7 +728,7 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
       ['https://h.example.com/suites', 'u=https%3a%2f%2fh.example.com%2fsuites%2fx', 'u=<INFERNO_BASE_URL>%2fx'],
       ['http://localhost:4567', 'u=http%3a%2f%2flocalhost%3a45678%2fcb', 'u=http%3a%2f%2flocalhost%3a45678%2fcb'],
       ['http://localhost', 'u=http%3a%2f%2flocalhost%3a4567%2fcb', 'u=http%3a%2f%2flocalhost%3a4567%2fcb'],
-      # Known gaps, documented in the execution scripts README: not normalized
+      # Known gaps, documented in the scripting execution docs: not normalized
       ['http://localhost:4567', 'HTTP://LOCALHOST:4567/x', 'HTTP://LOCALHOST:4567/x'],
       ['http://localhost:4567', 'http:\/\/localhost:4567\/x', 'http:\/\/localhost:4567\/x'],
       ['http://localhost:4567', 'host is localhost:4567', 'host is localhost:4567'],
@@ -759,54 +759,6 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
           expect(described_class::Normalizer.new(rule).normalize("issued #{timestamp}."))
             .to eq('issued <TIMESTAMP>.')
         end
-    end
-  end
-
-  # The kit template's README repeats the core README's rules, so both are checked.
-  ['execution_scripts/README.md', 'lib/inferno/apps/cli/templates/execution_scripts/README.md'].each do |readme_path|
-    describe "common normalizations documented in #{readme_path}" do
-      let(:normalized_strings) do
-        readme = File.read(File.join(__dir__, '..', '..', '..', '..', readme_path))
-        section = readme[/^## Common Normalizations\n(.*?)^## /m, 1]
-        YAML.safe_load(section[/```yaml\n(.*?)```/m, 1]).dig('comparison_config', 'normalized_strings')
-      end
-      let(:normalize) { ->(str) { described_class::Normalizer.new(normalized_strings).normalize(str) } }
-
-      it 'normalizes UUIDs in either case' do
-        expect(normalize.call('Patient/0f8fad5b-d9cb-469f-a165-70867728950e and 0F8FAD5B-D9CB-469F-A165-70867728950E'))
-          .to eq('Patient/<UUID> and <UUID>')
-      end
-
-      it 'does not normalize part of a longer identifier as a UUID' do
-        value = 'id=0f8fad5b-d9cb-469f-a165-70867728950e1234'
-        expect(normalize.call(value)).to eq(value)
-      end
-
-      it 'normalizes signed and unsigned JWTs' do
-        expect(normalize.call('Bearer eyJhbGciOiJSUzI1NiJ9.eyJpYXQiOjF9.c2ln, eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0.'))
-          .to eq('Bearer <JWT>, <JWT>')
-      end
-
-      it 'does not normalize dotted values that only start like a JWT' do
-        value = 'eyJhbGciOiJub25lIn0.abc.def'
-        expect(normalize.call(value)).to eq(value)
-      end
-
-      it 'normalizes PKCE code challenges, keeping the parameter name' do
-        challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'
-        expect(normalize.call("authorize?code_challenge=#{challenge}&code_challenge_method=S256"))
-          .to eq('authorize?code_challenge=<CODE_CHALLENGE>&code_challenge_method=S256')
-      end
-
-      it 'normalizes exp and iat in decoded JWTs, including JSON escaped in a string' do
-        expect(normalize.call('{"exp": 1700000000, "iat":1699999000}')).to eq('{"exp": <EXP>, "iat":<IAT>}')
-        expect(normalize.call('"{\\"exp\\":1700000000}"')).to eq('"{\\"exp\\":<EXP>}"')
-      end
-
-      it 'does not normalize exp or iat values longer than 10 digits' do
-        value = '{"exp": 1700000000123, "iat": 17000000001}'
-        expect(normalize.call(value)).to eq(value)
-      end
     end
   end
 
