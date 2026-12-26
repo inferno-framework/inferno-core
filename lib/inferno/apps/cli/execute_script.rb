@@ -38,10 +38,11 @@ module Inferno
     #                                              #    the expected results, an actual results JSON file and a CSV diff
     #                                              #    are written to the directory of the expected results file for
     #                                              #    use in evaluating the failure.
-    #                                              #    Session ids are always normalized before comparing: each
-    #                                              #    session's id is replaced with <NAME.session_id> (NAME is
-    #                                              #    the session name or suite id). Expected results files are
-    #                                              #    stored with all normalizations applied.
+    #                                              #    Expected results files are stored with all normalizations
+    #                                              #    applied.
+    #     normalize_session_ids: false             # optional; by default each session's id is replaced with
+    #                                              #    <NAME.session_id> (NAME is the session name or suite id)
+    #                                              #    before any other normalization. Set to false to disable.
     #     default_normalizations: false            # optional; by default ISO 8601 timestamps are replaced
     #                                              #    with <TIMESTAMP> (before normalized_strings), and the
     #                                              #    Inferno base URL (with or without its default port)
@@ -373,9 +374,9 @@ module Inferno
       end
 
       COMPARISON_SETTINGS = Session::SessionCompare::OPTIONAL_COMPARISON_FIELDS.keys.map(&:to_s).freeze
-      BOOLEAN_COMPARISON_SETTINGS = (COMPARISON_SETTINGS + %w[default_normalizations]).freeze
+      BOOLEAN_COMPARISON_SETTINGS = (COMPARISON_SETTINGS + %w[default_normalizations normalize_session_ids]).freeze
       # Settings that apply to the whole script, and so are only read directly under comparison_config
-      SCRIPT_COMPARISON_KEYS = %w[default_normalizations normalized_strings].freeze
+      SCRIPT_COMPARISON_KEYS = %w[default_normalizations normalize_session_ids normalized_strings].freeze
       # Settings that are read for each session: directly under comparison_config in a single-session
       # script, and under comparison_config.sessions.<name> in a multi-session script
       SESSION_COMPARISON_KEYS = %w[expected_results_file alternate_expected_files].freeze
@@ -1431,7 +1432,7 @@ module Inferno
       end
 
       def compare_options(expected_file, session_key = nil)
-        normalized_strings = session_id_normalized_strings +
+        normalized_strings = (normalize_session_ids? ? session_id_normalized_strings : []) +
                              Session::SessionCompare.standard_normalized_strings(
                                comparison_config['normalized_strings'], inferno_base_url,
                                default_normalizations: default_normalizations?
@@ -1473,6 +1474,10 @@ module Inferno
 
       def default_normalizations?
         !config_false?(comparison_config['default_normalizations'])
+      end
+
+      def normalize_session_ids?
+        !config_false?(comparison_config['normalize_session_ids'])
       end
     end
   end

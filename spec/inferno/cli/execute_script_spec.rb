@@ -768,6 +768,21 @@ RSpec.describe Inferno::CLI::ExecuteScript do
         opts = instance.send(:compare_options, '/tmp/expected.json')
         expect(opts[:normalized_strings]).to eq([session_id_rule])
       end
+
+      it "omits the session id normalizations when normalize_session_ids is #{value.inspect}" do
+        config = base_config.merge('comparison_config' => { 'normalize_session_ids' => value })
+        instance = build_instance(config)
+        opts = instance.send(:compare_options, '/tmp/expected.json')
+        expect(opts[:normalized_strings]).to eq([timestamp_rule, base_url_rule, hex_rule])
+      end
+    end
+
+    it 'applies only declared rules when both session id and default normalizations are disabled' do
+      config = base_config.merge('comparison_config' => { 'normalize_session_ids' => false,
+                                                          'default_normalizations' => false,
+                                                          'normalized_strings' => ['http://new.server.com'] })
+      opts = build_instance(config).send(:compare_options, '/tmp/expected.json')
+      expect(opts[:normalized_strings]).to eq(['http://new.server.com'])
     end
 
     it 'normalizes the base URL without a trailing slash' do
@@ -1442,9 +1457,11 @@ RSpec.describe Inferno::CLI::ExecuteScript do
       end
     end
 
-    it 'exits 1 when default_normalizations is not a boolean' do
-      expect_exit_with_error(single_session_config({ 'default_normalizations' => 'no' }),
-                             /comparison_config.default_normalizations must be true or false/)
+    %w[default_normalizations normalize_session_ids].each do |key|
+      it "exits 1 when #{key} is not a boolean" do
+        expect_exit_with_error(single_session_config({ key => 'no' }),
+                               /comparison_config.#{key} must be true or false/)
+      end
     end
 
     it 'exits 1 for an unknown setting that does not start with compare_' do
@@ -1465,7 +1482,7 @@ RSpec.describe Inferno::CLI::ExecuteScript do
       end
     end
 
-    %w[default_normalizations normalized_strings].each do |key|
+    %w[default_normalizations normalize_session_ids normalized_strings].each do |key|
       it "exits 1 for #{key} in a session's settings" do
         config = multi_session_config({ 'sessions' => { 'sender' => { key => false } } })
         expect_exit_with_error(config, /comparison_config.sessions.sender.#{key} applies to the whole script/)
