@@ -129,7 +129,7 @@ comparison_config:
     # UUIDs. Use only if the script's UUIDs are generated on each run: fixed
     # UUIDs, such as resource ids from fixtures, should usually be compared.
     - replacement: <UUID>
-      pattern: /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
+      pattern: /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i
     # JWTs, which usually contain issued-at and expiration times. The signature
     # segment is empty for unsigned (alg: none) tokens.
     - replacement: '<JWT>'
@@ -139,9 +139,9 @@ comparison_config:
       pattern: /code_challenge=[A-Za-z0-9_-]{43}/
     # Timestamps in a decoded JWT
     - replacement: <EXP>
-      pattern: '/"exp\\*":\s*\K\d{10}/'
+      pattern: '/"exp\\*":\s*\K\d{10}(?!\d)/'
     - replacement: <IAT>
-      pattern: '/"iat\\*":\s*\K\d{10}/'
+      pattern: '/"iat\\*":\s*\K\d{10}(?!\d)/'
 ```
 
 Prefer rules tied to where a value appears, like the code challenge rule above, over rules

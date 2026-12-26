@@ -191,7 +191,7 @@ module Inferno
         def self.results_for_storage(results, normalized_strings = [], omitted_fields: [], test_suite: nil)
           normalizer = Normalizer.for(normalized_strings)
           order = definition_order(test_suite)
-          results.sort_by { |result| stored_result_sort_key(result, order) }.map do |result|
+          results.sort_by { |result| definition_sort_key(result_id(result), order) }.map do |result|
             stored = result.slice(*(COMPARED_RESULT_FIELDS - omitted_fields))
             if stored['result_message'].present?
               stored['result_message'] = normalizer.normalize(stored['result_message'])
@@ -210,11 +210,9 @@ module Inferno
           result['test_id'] || result['test_group_id'] || result['test_suite_id']
         end
 
-        # Results for runnables test_suite doesn't define (e.g., without suite details) follow the
-        # others, by id.
-        def self.stored_result_sort_key(result, order)
-          id = result_id(result).to_s
-          [order.fetch(id, order.size), id]
+        # Runnables test_suite doesn't define (e.g., without suite details) follow the others, by id.
+        def self.definition_sort_key(id, order)
+          [order.fetch(id.to_s, order.size), id.to_s]
         end
 
         # { runnable id => position } with each runnable before its groups and tests.
@@ -510,7 +508,10 @@ module Inferno
             compared_results << ComparedTestResult.new(id, nil, actual_hash[id], result_options, short_id_map)
           end
 
-          compared_results
+          # Shown in the order the suite defines them in, as stored, rather than the order the
+          # results were returned in
+          order = self.class.definition_order(session_details['test_suite'])
+          compared_results.sort_by { |compared| self.class.definition_sort_key(compared.id, order) }
         end
 
         def results_hash_by_id(results)

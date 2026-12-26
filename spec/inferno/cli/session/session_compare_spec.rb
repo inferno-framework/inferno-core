@@ -762,27 +762,51 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
     end
   end
 
-  describe 'common normalizations documented in the execution scripts README' do
-    let(:normalized_strings) do
-      readme = File.read(File.join(__dir__, '..', '..', '..', '..', 'execution_scripts', 'README.md'))
-      section = readme[/^## Common Normalizations\n(.*?)^## /m, 1]
-      YAML.safe_load(section[/```yaml\n(.*?)```/m, 1]).dig('comparison_config', 'normalized_strings')
-    end
-    let(:normalize) { ->(str) { described_class::Normalizer.new(normalized_strings).normalize(str) } }
+  # The kit template's README repeats the core README's rules, so both are checked.
+  ['execution_scripts/README.md', 'lib/inferno/apps/cli/templates/execution_scripts/README.md'].each do |readme_path|
+    describe "common normalizations documented in #{readme_path}" do
+      let(:normalized_strings) do
+        readme = File.read(File.join(__dir__, '..', '..', '..', '..', readme_path))
+        section = readme[/^## Common Normalizations\n(.*?)^## /m, 1]
+        YAML.safe_load(section[/```yaml\n(.*?)```/m, 1]).dig('comparison_config', 'normalized_strings')
+      end
+      let(:normalize) { ->(str) { described_class::Normalizer.new(normalized_strings).normalize(str) } }
 
-    it 'normalizes UUIDs in either case' do
-      expect(normalize.call('Patient/0f8fad5b-d9cb-469f-a165-70867728950e and 0F8FAD5B-D9CB-469F-A165-70867728950E'))
-        .to eq('Patient/<UUID> and <UUID>')
-    end
+      it 'normalizes UUIDs in either case' do
+        expect(normalize.call('Patient/0f8fad5b-d9cb-469f-a165-70867728950e and 0F8FAD5B-D9CB-469F-A165-70867728950E'))
+          .to eq('Patient/<UUID> and <UUID>')
+      end
 
-    it 'normalizes signed and unsigned JWTs' do
-      expect(normalize.call('Bearer eyJhbGciOiJSUzI1NiJ9.eyJpYXQiOjF9.c2ln, eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0.'))
-        .to eq('Bearer <JWT>, <JWT>')
-    end
+      it 'does not normalize part of a longer identifier as a UUID' do
+        value = 'id=0f8fad5b-d9cb-469f-a165-70867728950e1234'
+        expect(normalize.call(value)).to eq(value)
+      end
 
-    it 'normalizes OAuth code and state query parameters, keeping the parameter name' do
-      expect(normalize.call('https://x/cb?code=abc123&state=xyz.%2F&scope=openid zipcode=12345'))
-        .to eq('https://x/cb?code=<OAUTH_VALUE>&state=<OAUTH_VALUE>&scope=openid zipcode=12345')
+      it 'normalizes signed and unsigned JWTs' do
+        expect(normalize.call('Bearer eyJhbGciOiJSUzI1NiJ9.eyJpYXQiOjF9.c2ln, eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0.'))
+          .to eq('Bearer <JWT>, <JWT>')
+      end
+
+      it 'does not normalize dotted values that only start like a JWT' do
+        value = 'eyJhbGciOiJub25lIn0.abc.def'
+        expect(normalize.call(value)).to eq(value)
+      end
+
+      it 'normalizes PKCE code challenges, keeping the parameter name' do
+        challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'
+        expect(normalize.call("authorize?code_challenge=#{challenge}&code_challenge_method=S256"))
+          .to eq('authorize?code_challenge=<CODE_CHALLENGE>&code_challenge_method=S256')
+      end
+
+      it 'normalizes exp and iat in decoded JWTs, including JSON escaped in a string' do
+        expect(normalize.call('{"exp": 1700000000, "iat":1699999000}')).to eq('{"exp": <EXP>, "iat":<IAT>}')
+        expect(normalize.call('"{\\"exp\\":1700000000}"')).to eq('"{\\"exp\\":<EXP>}"')
+      end
+
+      it 'does not normalize exp or iat values longer than 10 digits' do
+        value = '{"exp": 1700000000123, "iat": 17000000001}'
+        expect(normalize.call(value)).to eq(value)
+      end
     end
   end
 
@@ -863,6 +887,18 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
 
       expect(compare.compared_results.size).to be > 1
       expect(described_class).to have_received(:parse_normalize_entry).twice
+    end
+
+    it 'orders results as the suite defines them, including results on only one side' do
+      test_suite = { 'id' => 'suite', 'tests' => [{ 'id' => 'c' }, { 'id' => 'b' }, { 'id' => 'a' }] }
+      compare = described_class.new(actual_results_session_id, { inferno_base_url: inferno_host })
+      allow(compare).to receive_messages(expected_results: [{ 'test_id' => 'a', 'result' => 'pass' }],
+                                         session_results: [{ 'test_id' => 'b', 'result' => 'pass' },
+                                                           { 'test_id' => 'a', 'result' => 'pass' },
+                                                           { 'test_id' => 'c', 'result' => 'pass' }],
+                                         session_details: { 'test_suite' => test_suite })
+
+      expect(compare.compared_results.map(&:id)).to eq(%w[c b a])
     end
   end
 
