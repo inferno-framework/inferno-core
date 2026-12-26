@@ -1339,13 +1339,24 @@ module Inferno
         end
       end
 
+      PRIOR_FORMAT_DOCS_URL = %w[
+        https://inferno-framework.github.io/docs/advanced-test-features/scripting-execution.html
+        #comparing-against-expected-results-files-in-the-prior-format
+      ].join.freeze
+
       # Expected results files written before results were stored normalized hold full results,
-      # which include test_session_id; they don't compare until regenerated.
+      # which include test_session_id; they don't compare until regenerated. With the normalizations
+      # that compare them as before turned off, -u would write files that don't match the next run.
       def warn_if_older_format(expected_results)
         return unless expected_results.any? { |result| result.key?('test_session_id') }
 
-        warn '  Expected results appear to be in an older format (full, unnormalized results); ' \
-             'regenerate them with -u (--update-expected) and review the changes'
+        advice = if normalize_session_ids? && default_normalizations?
+                   'regenerate them with -u (--update-expected) and review the changes'
+                 else
+                   'to migrate, turn normalize_session_ids and default_normalizations back on before ' \
+                     "regenerating them with -u (--update-expected); see #{PRIOR_FORMAT_DOCS_URL}"
+                 end
+        warn "  Expected results appear to be in an older format (full, unnormalized results); #{advice}"
       end
 
       # Expected results are stored normalized so that regenerating them only changes the file

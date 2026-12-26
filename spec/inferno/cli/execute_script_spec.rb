@@ -517,10 +517,11 @@ RSpec.describe Inferno::CLI::ExecuteScript do
       build_instance({
                        'sessions' => [{ 'suite' => suite_id }],
                        'steps' => [],
-                       'comparison_config' => { 'expected_results_file' => expected_file }
+                       'comparison_config' => { 'expected_results_file' => expected_file }.merge(comparison_settings)
                      })
     end
 
+    let(:comparison_settings) { {} }
     let(:expected_file) { '/tmp/expected_results.json' }
     let(:mock_compare) { instance_double(Inferno::CLI::Session::SessionCompare) }
     let(:mock_results) { instance_double(Inferno::CLI::Session::SessionResults) }
@@ -577,6 +578,21 @@ RSpec.describe Inferno::CLI::ExecuteScript do
 
         expect { instance.send(:compare_session, session) }
           .to output(/older format.*regenerate them with -u/).to_stderr
+      end
+
+      %w[normalize_session_ids default_normalizations].each do |setting|
+        context "with #{setting} turned off" do
+          let(:comparison_settings) { { setting => false } }
+
+          it 'points to the migration steps instead of suggesting -u' do
+            allow(mock_compare).to receive(:expected_results)
+              .and_return([{ 'test_id' => 'test-1', 'result' => 'pass', 'test_session_id' => 'old-id' }])
+
+            expect { instance.send(:compare_session, session) }
+              .to output(/older format.*to migrate, turn .* back on before.*#comparing-against-expected-results/)
+              .to_stderr
+          end
+        end
       end
 
       it 'does not suggest regenerating expected results in the stored format' do
