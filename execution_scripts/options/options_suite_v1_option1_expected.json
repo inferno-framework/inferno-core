@@ -1,5 +1,32 @@
 [
   {
+    "test_suite_id": "options",
+    "result": "pass",
+    "inputs": [
+      {
+        "name": "all_versions_input",
+        "value": "v1 & other option 1 selected"
+      },
+      {
+        "name": "v1_input",
+        "value": "unused"
+      },
+      {
+        "name": "v2_input"
+      }
+    ]
+  },
+  {
+    "test_group_id": "options-all_versions_group",
+    "result": "pass",
+    "inputs": [
+      {
+        "name": "all_versions_input",
+        "value": "v1 & other option 1 selected"
+      }
+    ]
+  },
+  {
     "test_id": "options-all_versions_group-all_versions_test1",
     "result": "pass",
     "inputs": [
@@ -20,14 +47,12 @@
     ]
   },
   {
-    "test_group_id": "options-all_versions_group",
-    "result": "pass",
-    "inputs": [
-      {
-        "name": "all_versions_input",
-        "value": "v1 & other option 1 selected"
-      }
-    ]
+    "test_group_id": "options-display_options_group",
+    "result": "pass"
+  },
+  {
+    "test_group_id": "options-display_options_group-simulation_verification_group",
+    "result": "pass"
   },
   {
     "test_id": "options-display_options_group-simulation_verification_group-simulation_verification_test",
@@ -36,24 +61,6 @@
   {
     "test_id": "options-display_options_group-simulation_verification_group-regular_test",
     "result": "pass"
-  },
-  {
-    "test_group_id": "options-display_options_group-simulation_verification_group",
-    "result": "pass"
-  },
-  {
-    "test_group_id": "options-display_options_group",
-    "result": "pass"
-  },
-  {
-    "test_id": "options-v1_group-v1_test",
-    "result": "pass",
-    "inputs": [
-      {
-        "name": "v1_input",
-        "value": "unused"
-      }
-    ]
   },
   {
     "test_group_id": "options-v1_group",
@@ -66,19 +73,12 @@
     ]
   },
   {
-    "test_suite_id": "options",
+    "test_id": "options-v1_group-v1_test",
     "result": "pass",
     "inputs": [
       {
-        "name": "all_versions_input",
-        "value": "v1 & other option 1 selected"
-      },
-      {
         "name": "v1_input",
         "value": "unused"
-      },
-      {
-        "name": "v2_input"
       }
     ]
   }

@@ -1,5 +1,15 @@
 [
   {
+    "test_group_id": "demo-message_normalization_sort_group",
+    "result": "pass",
+    "inputs": [
+      {
+        "name": "normalization_sort_url",
+        "value": "<NORMALIZED>"
+      }
+    ]
+  },
+  {
     "test_id": "demo-message_normalization_sort_group-Test01",
     "result": "pass",
     "inputs": [
@@ -16,16 +26,6 @@
       {
         "type": "info",
         "message": "http://middle.example.com: fixed message"
-      }
-    ]
-  },
-  {
-    "test_group_id": "demo-message_normalization_sort_group",
-    "result": "pass",
-    "inputs": [
-      {
-        "name": "normalization_sort_url",
-        "value": "<NORMALIZED>"
       }
     ]
   }

@@ -491,6 +491,7 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
   describe '.results_for_storage' do
     let(:results) do
       [
+        { 'test_group_id' => 'group-1', 'result' => 'pass', 'messages' => [], 'outputs' => [] },
         {
           'id' => 'result-id', 'created_at' => 'now', 'test_id' => 'test-1', 'test_session_id' => 'abc123',
           'test_run_id' => 'run-1', 'result' => 'fail', 'result_message' => 'failed for session abc123',
@@ -501,14 +502,14 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
           'messages' => [{ 'id' => 'message-id', 'type' => 'error', 'message' => 'bad abc123', 'result_id' => 'r' }],
           'requests' => [{ 'id' => 'request-id', 'direction' => 'outgoing', 'verb' => 'get',
                            'url' => 'http://x/abc123?q=1', 'status' => 200, 'index' => 1, 'timestamp' => 'now' }]
-        },
-        { 'test_group_id' => 'group-1', 'result' => 'pass', 'messages' => [], 'outputs' => [] }
+        }
       ]
     end
 
     it 'keeps only compared fields, without test_session_id' do
       expect(described_class.results_for_storage(results)).to eq(
         [
+          { 'test_group_id' => 'group-1', 'result' => 'pass' },
           {
             'test_id' => 'test-1', 'result' => 'fail', 'result_message' => 'failed for session abc123',
             'inputs' => [{ 'name' => 'auth', 'value' => '{"token":"abc123"}' },
@@ -518,15 +519,14 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
             'messages' => [{ 'type' => 'error', 'message' => 'bad abc123' }],
             'requests' => [{ 'direction' => 'outgoing', 'verb' => 'get', 'url' => 'http://x/abc123?q=1',
                              'status' => 200 }]
-          },
-          { 'test_group_id' => 'group-1', 'result' => 'pass' }
+          }
         ]
       )
     end
 
     it 'leaves out omitted fields' do
       stored = described_class.results_for_storage(results, [], omitted_fields: %w[result_message requests inputs])
-      expect(stored.first).to eq(
+      expect(stored.last).to eq(
         'test_id' => 'test-1', 'result' => 'fail',
         'outputs' => [{ 'name' => 'token', 'value' => 'abc' }],
         'messages' => [{ 'type' => 'error', 'message' => 'bad abc123' }]
@@ -535,13 +535,42 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
 
     it 'applies normalized strings to result messages, messages, request URLs, and input and output values' do
       normalized_strings = [{ 'pattern' => 'abc123', 'replacement' => '<s.session_id>' }]
-      stored = described_class.results_for_storage(results, normalized_strings).first
+      stored = described_class.results_for_storage(results, normalized_strings).last
 
       expect(stored['result_message']).to eq('failed for session <s.session_id>')
       expect(stored['messages'].first['message']).to eq('bad <s.session_id>')
       expect(stored['requests'].first['url']).to eq('http://x/<s.session_id>?q=1')
       expect(stored['inputs'].map { |input| input['value'] })
         .to eq(['{"token":"<s.session_id>"}', '<too large to compare>', 'http://x/<s.session_id>'])
+    end
+
+    it 'stores results in the order the suite defines them in, each runnable before its groups and tests' do
+      inner_group = { 'id' => 'suite-a-inner', 'tests' => [{ 'id' => 'suite-a-inner-1' }] }
+      test_suite = {
+        'id' => 'suite',
+        'test_groups' => [
+          { 'id' => 'suite-b', 'test_groups' => [], 'tests' => [{ 'id' => 'suite-b-2' }, { 'id' => 'suite-b-10' }] },
+          { 'id' => 'suite-a', 'test_groups' => [inner_group], 'tests' => [{ 'id' => 'suite-a-1' }] }
+        ]
+      }
+      ids = {
+        'test_suite_id' => %w[suite], 'test_group_id' => %w[suite-b suite-a suite-a-inner],
+        'test_id' => %w[suite-b-2 suite-b-10 suite-a-inner-1 suite-a-1]
+      }
+      results = ids.flat_map { |key, key_ids| key_ids.map { |id| { key => id, 'result' => 'pass' } } }
+      stored = described_class.results_for_storage(results.reverse, test_suite:)
+
+      expect(stored.map { |result| described_class.result_id(result) })
+        .to eq(%w[suite suite-b suite-b-2 suite-b-10 suite-a suite-a-inner suite-a-inner-1 suite-a-1])
+    end
+
+    it 'stores results for runnables the suite does not define after the others, by id' do
+      test_suite = { 'id' => 'suite', 'tests' => [{ 'id' => 'suite-z' }] }
+      results = [{ 'test_id' => 'b', 'result' => 'pass' }, { 'test_id' => 'a', 'result' => 'pass' },
+                 { 'test_id' => 'suite-z', 'result' => 'pass' }]
+      stored = described_class.results_for_storage(results, test_suite:)
+
+      expect(stored.map { |result| result['test_id'] }).to eq(%w[suite-z a b])
     end
 
     it 'stores lists in a stable order regardless of the order their entries were recorded in' do
@@ -601,6 +630,13 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
     end
   end
 
+  describe described_class::Normalizer do
+    it 'uses the default replacement when a rule has a null replacement' do
+      expect(described_class.new([{ 'pattern' => '/abc/', 'replacement' => nil }]).normalize('a abc b'))
+        .to eq('a <NORMALIZED> b')
+    end
+  end
+
   describe '.standard_normalized_strings' do
     let(:base_url) { 'http://localhost:4567' }
     let(:base_url_rule) do
@@ -628,7 +664,7 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
 
     it 'normalizes exactly 64 lowercase hex characters with the default random hex rule' do
       rule = [described_class::RANDOM_64_CHAR_HEX_NORMALIZATION]
-      normalize = ->(str) { described_class.normalize_string(str, rule) }
+      normalize = ->(str) { described_class::Normalizer.new(rule).normalize(str) }
       hex64 = SecureRandom.hex(32)
 
       expect(normalize.call("resume?id=#{hex64}&x=1")).to eq('resume?id=<RANDOM_64_CHAR_HEX>&x=1')
@@ -701,7 +737,8 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
 
     base_url_cases.each do |base_url, text, normalized|
       it "normalizes #{text.inspect} to #{normalized.inspect} for base URL #{base_url}" do
-        expect(described_class.normalize_string(text, normalized_strings_for_base_url(base_url))).to eq(normalized)
+        expect(described_class::Normalizer.new(normalized_strings_for_base_url(base_url)).normalize(text))
+          .to eq(normalized)
       end
     end
 
@@ -719,7 +756,7 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
       rule = [described_class::TIMESTAMP_NORMALIZATION]
       %w[2026-03-30T23:59:12-04:00 2026-03-02T22:36:46.497-05:00 2026-03-02T22:36:46Z 2026-03-02T22:36:46+0000]
         .each do |timestamp|
-          expect(described_class.normalize_string("issued #{timestamp}.", rule))
+          expect(described_class::Normalizer.new(rule).normalize("issued #{timestamp}."))
             .to eq('issued <TIMESTAMP>.')
         end
     end
@@ -731,7 +768,7 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
       section = readme[/^## Common Normalizations\n(.*?)^## /m, 1]
       YAML.safe_load(section[/```yaml\n(.*?)```/m, 1]).dig('comparison_config', 'normalized_strings')
     end
-    let(:normalize) { ->(str) { described_class.normalize_string(str, normalized_strings) } }
+    let(:normalize) { ->(str) { described_class::Normalizer.new(normalized_strings).normalize(str) } }
 
     it 'normalizes UUIDs in either case' do
       expect(normalize.call('Patient/0f8fad5b-d9cb-469f-a165-70867728950e and 0F8FAD5B-D9CB-469F-A165-70867728950E'))
@@ -830,20 +867,27 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
   end
 
   describe '#save_actual_results_to_file' do
+    # The reverse of the order the results are returned in, so that the written order shows it's used.
+    let(:test_suite) do
+      { 'id' => 'suite',
+        'tests' => actual_results_parsed.reverse.map { |result| { 'id' => described_class.result_id(result) } } }
+    end
+
     it 'writes the actual results in stored form next to the expected results file' do
       Dir.mktmpdir do |dir|
         expected_file = File.join(dir, 'script_expected.json')
         normalized_strings = [{ 'pattern' => actual_results_session_id, 'replacement' => '<s.session_id>' }]
         compare = described_class.new(actual_results_session_id, { expected_results_file: expected_file,
                                                                    normalized_strings: })
-        allow(compare).to receive(:session_results).and_return(actual_results_parsed)
+        allow(compare).to receive_messages(session_results: actual_results_parsed,
+                                           session_details: { 'test_suite' => test_suite })
 
         compare.save_actual_results_to_file
 
         written = Dir.glob(File.join(dir, 'script_actual_results_*.json'))
         expect(written.length).to eq(1)
         expect(JSON.parse(File.read(written.first)))
-          .to eq(described_class.results_for_storage(actual_results_parsed, normalized_strings))
+          .to eq(described_class.results_for_storage(actual_results_parsed, normalized_strings, test_suite:))
         expect(File.read(written.first)).to_not include(actual_results_session_id)
         expect(File.read(written.first)).to end_with("]\n")
       end
@@ -854,13 +898,14 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
         expected_file = File.join(dir, 'script_expected.json')
         compare = described_class.new(actual_results_session_id, { expected_results_file: expected_file,
                                                                    omitted_fields: %w[requests] })
-        allow(compare).to receive(:session_results).and_return(actual_results_parsed)
+        allow(compare).to receive_messages(session_results: actual_results_parsed,
+                                           session_details: { 'test_suite' => test_suite })
 
         compare.save_actual_results_to_file
 
         written = JSON.parse(File.read(Dir.glob(File.join(dir, 'script_actual_results_*.json')).first))
         expect(written).to eq(described_class.results_for_storage(actual_results_parsed, [],
-                                                                  omitted_fields: %w[requests]))
+                                                                  omitted_fields: %w[requests], test_suite:))
         expect(written.flat_map(&:keys)).to_not include('requests')
       end
     end

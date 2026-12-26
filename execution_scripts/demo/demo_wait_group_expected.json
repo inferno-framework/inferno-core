@@ -1,5 +1,9 @@
 [
   {
+    "test_group_id": "demo-wait_group",
+    "result": "fail"
+  },
+  {
     "test_id": "demo-wait_group-Test01",
     "result": "pass"
   },
@@ -40,9 +44,5 @@
         "url": "<INFERNO_BASE_URL>/custom/demo/resume_fail?message=User%20clicked%20fail&xyz=abc"
       }
     ]
-  },
-  {
-    "test_group_id": "demo-wait_group",
-    "result": "fail"
   }
 ]

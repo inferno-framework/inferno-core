@@ -1,12 +1,8 @@
 [
   {
-    "test_id": "dev_validator-patient_group-patient_read_test",
+    "test_group_id": "dev_validator-patient_group",
     "result": "pass",
     "inputs": [
-      {
-        "name": "url",
-        "value": "http://inferno.healthit.gov/reference-server/r4"
-      },
       {
         "name": "access_token",
         "value": "SAMPLE_TOKEN"
@@ -14,6 +10,31 @@
       {
         "name": "patient_id",
         "value": "85"
+      },
+      {
+        "name": "patient_json"
+      },
+      {
+        "name": "url",
+        "value": "http://inferno.healthit.gov/reference-server/r4"
+      }
+    ]
+  },
+  {
+    "test_id": "dev_validator-patient_group-patient_read_test",
+    "result": "pass",
+    "inputs": [
+      {
+        "name": "access_token",
+        "value": "SAMPLE_TOKEN"
+      },
+      {
+        "name": "patient_id",
+        "value": "85"
+      },
+      {
+        "name": "url",
+        "value": "http://inferno.healthit.gov/reference-server/r4"
       }
     ],
     "requests": [
@@ -30,16 +51,16 @@
     "result": "pass",
     "inputs": [
       {
-        "name": "url",
-        "value": "http://inferno.healthit.gov/reference-server/r4"
-      },
-      {
         "name": "access_token",
         "value": "SAMPLE_TOKEN"
       },
       {
         "name": "patient_id",
         "value": "85"
+      },
+      {
+        "name": "url",
+        "value": "http://inferno.healthit.gov/reference-server/r4"
       }
     ],
     "messages": [
@@ -63,10 +84,6 @@
     "result_message": "No patient to validate.",
     "inputs": [
       {
-        "name": "url",
-        "value": "http://inferno.healthit.gov/reference-server/r4"
-      },
-      {
         "name": "access_token",
         "value": "SAMPLE_TOKEN"
       },
@@ -76,27 +93,10 @@
       },
       {
         "name": "patient_json"
-      }
-    ]
-  },
-  {
-    "test_group_id": "dev_validator-patient_group",
-    "result": "pass",
-    "inputs": [
+      },
       {
         "name": "url",
         "value": "http://inferno.healthit.gov/reference-server/r4"
-      },
-      {
-        "name": "access_token",
-        "value": "SAMPLE_TOKEN"
-      },
-      {
-        "name": "patient_id",
-        "value": "85"
-      },
-      {
-        "name": "patient_json"
       }
     ]
   }

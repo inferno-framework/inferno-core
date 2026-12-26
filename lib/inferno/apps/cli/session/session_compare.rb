@@ -185,10 +185,13 @@ module Inferno
         # Reduces results to the fields used in comparison and applies normalized_strings, so that
         # stored results (expected results files and actual results written on a mismatch) only
         # change when compared content changes. omitted_fields are left out, e.g., the fields of
-        # comparisons a script turns off, so that values it doesn't compare aren't stored.
-        def self.results_for_storage(results, normalized_strings = [], omitted_fields: [])
+        # comparisons a script turns off, so that values it doesn't compare aren't stored. Results
+        # are in the order test_suite (the session's suite details) defines them in, as in the UI,
+        # since the order they're returned in can change between runs.
+        def self.results_for_storage(results, normalized_strings = [], omitted_fields: [], test_suite: nil)
           normalizer = Normalizer.for(normalized_strings)
-          results.map do |result|
+          order = definition_order(test_suite)
+          results.sort_by { |result| stored_result_sort_key(result, order) }.map do |result|
             stored = result.slice(*(COMPARED_RESULT_FIELDS - omitted_fields))
             if stored['result_message'].present?
               stored['result_message'] = normalizer.normalize(stored['result_message'])
@@ -200,6 +203,28 @@ module Inferno
             end
             stored
           end
+        end
+
+        # The id a result is matched on in a comparison.
+        def self.result_id(result)
+          result['test_id'] || result['test_group_id'] || result['test_suite_id']
+        end
+
+        # Results for runnables test_suite doesn't define (e.g., without suite details) follow the
+        # others, by id.
+        def self.stored_result_sort_key(result, order)
+          id = result_id(result).to_s
+          [order.fetch(id, order.size), id]
+        end
+
+        # { runnable id => position } with each runnable before its groups and tests.
+        def self.definition_order(runnable, order = {})
+          return order unless runnable.is_a?(Hash)
+
+          order[runnable['id']] = order.size if runnable['id'].present?
+          runnable['test_groups']&.each { |group| definition_order(group, order) }
+          runnable['tests']&.each { |test| definition_order(test, order) }
+          order
         end
 
         # A list is stored in a stable order, since it's compared regardless of the order its entries
@@ -233,8 +258,8 @@ module Inferno
 
         # Results in stored form as the contents of a results file, ending with a newline as most
         # editors and tools expect.
-        def self.stored_results_json(results, normalized_strings = [], omitted_fields: [])
-          "#{JSON.pretty_generate(results_for_storage(results, normalized_strings, omitted_fields:))}\n"
+        def self.stored_results_json(results, normalized_strings = [], omitted_fields: [], test_suite: nil)
+          "#{JSON.pretty_generate(results_for_storage(results, normalized_strings, omitted_fields:, test_suite:))}\n"
         end
 
         # Inputs and outputs may have non-string or large values (see LARGE_IO_VALUE_PATTERN).
@@ -245,23 +270,6 @@ module Inferno
           return LARGE_IO_VALUE_SIGNATURE if value.match?(LARGE_IO_VALUE_PATTERN)
 
           Normalizer.for(normalized_strings).normalize(value)
-        end
-
-        # Applies normalized_strings entries to a string. Entries may be:
-        #   - A plain string: literal match, replacement defaults to '<NORMALIZED>'
-        #   - A "/pattern/[flags]" string: compiled to Regexp, replacement defaults to '<NORMALIZED>'
-        #   - A hash with 'pattern' or 'patterns' and optional 'replacement' keys (from YAML):
-        #       pattern: '/code_challenge=[A-Za-z0-9+\/=_-]{20,}/'
-        #       replacement: '<CODE_CHALLENGE>'
-        #     Or multiple patterns sharing one replacement:
-        #       patterns:
-        #         - '/code_challenge=[A-Za-z0-9+\/=_-]{20,}/'
-        #         - '/code_verifier=[A-Za-z0-9+\/=_-]{20,}/'
-        #       replacement: '<PKCE_VALUE>'
-        # The URL-encoded form of plain strings is also replaced. normalized_strings may also be a
-        # Normalizer, which callers normalizing many strings use so that the rules are parsed once.
-        def self.normalize_string(str, normalized_strings)
-          Normalizer.for(normalized_strings).normalize(str)
         end
 
         # [pattern, replacement] pairs for normalized_strings. Plain strings yield a second pair for
@@ -278,7 +286,7 @@ module Inferno
         # Parses a normalized_strings entry into an array of [pattern, replacement] pairs.
         def self.parse_normalize_entry(entry)
           if entry.is_a?(Hash)
-            replacement = entry.fetch('replacement', '<NORMALIZED>')
+            replacement = entry['replacement'] || '<NORMALIZED>'
             Array(entry['patterns'] || entry['pattern']).map do |pattern|
               [parse_pattern_string(pattern.to_s), replacement]
             end
@@ -288,7 +296,18 @@ module Inferno
         end
 
         # normalized_strings parsed once into [pattern, replacement] pairs, for applying to many
-        # strings (e.g., every message, request, and input/output in a comparison).
+        # strings (e.g., every message, request, and input/output in a comparison). Entries may be:
+        #   - A plain string: literal match, replacement defaults to '<NORMALIZED>'
+        #   - A "/pattern/[flags]" string: compiled to Regexp, replacement defaults to '<NORMALIZED>'
+        #   - A hash with 'pattern' or 'patterns' and optional 'replacement' keys (from YAML):
+        #       pattern: '/code_challenge=[A-Za-z0-9+\/=_-]{20,}/'
+        #       replacement: '<CODE_CHALLENGE>'
+        #     Or multiple patterns sharing one replacement:
+        #       patterns:
+        #         - '/code_challenge=[A-Za-z0-9+\/=_-]{20,}/'
+        #         - '/code_verifier=[A-Za-z0-9+\/=_-]{20,}/'
+        #       replacement: '<PKCE_VALUE>'
+        # The URL-encoded form of plain strings is also replaced.
         class Normalizer
           def self.for(normalized_strings)
             normalized_strings.is_a?(Normalizer) ? normalized_strings : new(normalized_strings)
@@ -351,7 +370,8 @@ module Inferno
           actual_results_file_name = "#{output_file_prefix}actual_results_#{results_timestamp}#{host_suffix}.json"
           File.write(File.join(output_directory, actual_results_file_name),
                      self.class.stored_results_json(session_results, options[:normalized_strings],
-                                                    omitted_fields: Array(options[:omitted_fields])))
+                                                    omitted_fields: Array(options[:omitted_fields]),
+                                                    test_suite: session_details['test_suite']))
         end
 
         def save_comparison_csv_to_file
@@ -495,8 +515,7 @@ module Inferno
 
         def results_hash_by_id(results)
           results.each_with_object({}) do |result, hash|
-            key = result['test_id'] || result['test_group_id'] || result['test_suite_id']
-            hash[key] = result
+            hash[self.class.result_id(result)] = result
           end
         end
 
@@ -583,13 +602,7 @@ module Inferno
           end
 
           def same_io?
-            io_comparisons.all? { |entry| entry[:expected] && entry[:actual] }
-          end
-
-          def different_io?
-            return false unless type == 'Compared'
-
-            !same_io?
+            all_present_on_both_sides?(io_comparisons)
           end
 
           # Returns [{ signature:, expected: bool, actual: bool }] sorted by signature,
@@ -606,14 +619,12 @@ module Inferno
             end
           end
 
-          def same_requests?
-            request_comparisons.all? { |entry| entry[:expected] && entry[:actual] }
+          def all_present_on_both_sides?(comparisons)
+            comparisons.all? { |entry| entry[:expected] && entry[:actual] }
           end
 
-          def different_requests?
-            return false unless type == 'Compared'
-
-            !same_requests?
+          def same_requests?
+            all_present_on_both_sides?(request_comparisons)
           end
 
           def message_comparisons
@@ -711,16 +722,10 @@ module Inferno
             !same_result?
           end
 
-          def different_result_message?
-            return false unless type == 'Compared'
-
-            normalize_string(expected_result['result_message']) != normalize_string(actual_result['result_message'])
-          end
-
-          def different_messages?
-            return false unless type == 'Compared'
-
-            !same_messages?
+          # Whether a compared result differs in what check (e.g., :same_messages?) compares. Results
+          # on only one side aren't compared.
+          def different?(check)
+            type == 'Compared' && !send(check)
           end
 
           def to_h
@@ -772,12 +777,12 @@ module Inferno
           def comparison_csv_row
             row = [id, short_id, type, different_result?, expected_result&.dig('result'), actual_result&.dig('result')]
             if options[:compare_result_message]
-              row << different_result_message?
+              row << different?(:same_result_message?)
               row << normalize_string(expected_result&.dig('result_message'))
               row << normalize_string(actual_result&.dig('result_message'))
             end
             if options[:compare_messages]
-              row << different_messages?
+              row << different?(:same_messages?)
               row << format_messages_for_csv(expected_result)
               row << format_messages_for_csv(actual_result)
             end
@@ -787,7 +792,7 @@ module Inferno
           def requests_csv_columns
             return [] unless options[:compare_requests]
 
-            [different_requests?,
+            [different?(:same_requests?),
              format_unordered_comparisons_for_csv(request_comparisons, :expected),
              format_unordered_comparisons_for_csv(request_comparisons, :actual)]
           end
@@ -795,7 +800,7 @@ module Inferno
           def io_csv_columns
             return [] unless options[:compare_io]
 
-            [different_io?,
+            [different?(:same_io?),
              format_unordered_comparisons_for_csv(io_comparisons, :expected),
              format_unordered_comparisons_for_csv(io_comparisons, :actual)]
           end

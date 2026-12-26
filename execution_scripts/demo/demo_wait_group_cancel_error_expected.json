@@ -1,5 +1,9 @@
 [
   {
+    "test_group_id": "demo-wait_group",
+    "result": "cancel"
+  },
+  {
     "test_id": "demo-wait_group-Test01",
     "result": "pass"
   },
@@ -34,9 +38,5 @@
     "test_id": "demo-wait_group-Test03",
     "result": "cancel",
     "result_message": "Test cancelled by user"
-  },
-  {
-    "test_group_id": "demo-wait_group",
-    "result": "cancel"
   }
 ]
