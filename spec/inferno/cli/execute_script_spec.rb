@@ -608,7 +608,7 @@ RSpec.describe Inferno::CLI::ExecuteScript do
 
       expected = [{ 'test_id' => 'test-1', 'result' => 'pass',
                     'requests' => [{ 'direction' => 'outgoing', 'verb' => 'get', 'status' => 200,
-                                     'url' => "<inferno_base_url>/custom/<#{suite_id}.session_id>/resume" }] }]
+                                     'url' => "<INFERNO_BASE_URL>/custom/<#{suite_id}.session_id>/resume" }] }]
       expect(File).to have_received(:write).with(expected_file, satisfy { |json| JSON.parse(json) == expected })
     end
 
@@ -731,9 +731,9 @@ RSpec.describe Inferno::CLI::ExecuteScript do
 
     let(:compare_class) { Inferno::CLI::Session::SessionCompare }
     let(:base_url_rule) do
-      { 'patterns' => compare_class.inferno_base_url_patterns(inferno_host), 'replacement' => '<inferno_base_url>' }
+      { 'patterns' => compare_class.inferno_base_url_patterns(inferno_host), 'replacement' => '<INFERNO_BASE_URL>' }
     end
-    let(:default_rules) { [base_url_rule, compare_class::TIMESTAMP_NORMALIZATION] }
+    let(:timestamp_rule) { compare_class::TIMESTAMP_NORMALIZATION }
     let(:hex_rule) { compare_class::RANDOM_64_CHAR_HEX_NORMALIZATION }
 
     it 'passes compare_requests through from the CLI options' do
@@ -750,14 +750,15 @@ RSpec.describe Inferno::CLI::ExecuteScript do
       instance = build_instance(base_config)
       opts = instance.send(:compare_options, '/tmp/expected.json')
       expect(opts[:normalized_strings])
-        .to eq([session_id_rule] + default_rules + [hex_rule])
+        .to eq([session_id_rule, timestamp_rule, base_url_rule, hex_rule])
     end
 
-    it 'reads normalized_strings from comparison_config, after the session id and default normalizations' do
+    it 'reads normalized_strings from comparison_config, between the leading and trailing normalizations' do
       config = base_config.merge('comparison_config' => { 'normalized_strings' => ['http://new.server.com'] })
       instance = build_instance(config)
       opts = instance.send(:compare_options, '/tmp/expected.json')
-      expect(opts[:normalized_strings]).to eq([session_id_rule] + default_rules + ['http://new.server.com', hex_rule])
+      expect(opts[:normalized_strings])
+        .to eq([session_id_rule, timestamp_rule, 'http://new.server.com', base_url_rule, hex_rule])
     end
 
     [false, 'false', 'FALSE'].each do |value|
@@ -775,16 +776,27 @@ RSpec.describe Inferno::CLI::ExecuteScript do
       expect(opts[:normalized_strings]).to include(base_url_rule)
     end
 
-    it 'lets declared rules match placeholders from the session id and default normalizations' do
-      rule = { 'pattern' => "/<inferno_base_url>\\/custom\\/<#{suite_id}.session_id>\\/resume\\?token=\\w+/",
-               'replacement' => '<RESUME_URL>' }
+    it 'lets declared rules match placeholders from the session id normalizations' do
+      rule = { 'pattern' => "/custom\\/<#{suite_id}.session_id>\\/resume\\?token=\\w+/",
+               'replacement' => '<RESUME_PATH>' }
       config = base_config.merge('comparison_config' => { 'normalized_strings' => [rule] })
       instance = build_instance(config)
       normalized_strings = instance.send(:compare_options, '/tmp/expected.json')[:normalized_strings]
 
       url = "#{inferno_host}/custom/#{session_id}/resume?token=abc123"
       expect(Inferno::CLI::Session::SessionCompare.normalize_string("resume at #{url}", normalized_strings))
-        .to eq('resume at <RESUME_URL>')
+        .to eq('resume at <INFERNO_BASE_URL>/<RESUME_PATH>')
+    end
+
+    it 'applies the base URL rule after declared rules so they can match URLs that start with the base URL' do
+      canonical = "#{inferno_host}/custom/StructureDefinition/example"
+      rule = { 'pattern' => canonical, 'replacement' => '<CANONICAL>' }
+      config = base_config.merge('comparison_config' => { 'normalized_strings' => [rule] })
+      normalized_strings = build_instance(config).send(:compare_options, '/tmp/expected.json')[:normalized_strings]
+
+      expect(Inferno::CLI::Session::SessionCompare.normalize_string("#{canonical} at #{inferno_host}/custom",
+                                                                    normalized_strings))
+        .to eq('<CANONICAL> at <INFERNO_BASE_URL>/custom')
     end
 
     it 'applies the random hex rule after declared rules so they can match the raw value' do

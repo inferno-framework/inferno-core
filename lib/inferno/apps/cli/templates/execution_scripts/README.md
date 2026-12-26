@@ -54,16 +54,27 @@ These files are stored in normalized form, so regenerating expected results only
 changes the file when compared content changes. Normalizations are applied in this
 order:
 
-1. Session ids are replaced with `<NAME.session_id>` placeholders.
-2. The Inferno base URL (with or without its scheme's default port, e.g., `:443`)
-   is replaced with `<inferno_base_url>` and ISO 8601 timestamps with `<TIMESTAMP>`.
-3. The script's `normalized_strings` are applied. Because they run after the steps
-   above, rules can match those placeholders, e.g.
-   `/<inferno_base_url>\/custom\/demo\/resume\?token=\w+/` normalizes a whole resume
-   URL regardless of which Inferno the script runs against.
-4. Any remaining 64-character lowercase hex values (e.g., wait identifiers created
-   with `SecureRandom.hex(32)`) are replaced with `<RANDOM_64_CHAR_HEX>`. This runs
-   last so that a script's own rules for these values take precedence.
+1. Session ids are replaced with `<NAME.session_id>` placeholders and ISO 8601
+   timestamps with `<TIMESTAMP>`.
+2. The script's `normalized_strings` are applied. Because they run after the step
+   above, rules can match those placeholders.
+3. The Inferno base URL (with or without its scheme's default port, e.g., `:443`)
+   is replaced with `<INFERNO_BASE_URL>`, and any remaining 64-character lowercase
+   hex values (e.g., wait identifiers created with `SecureRandom.hex(32)`) with
+   `<RANDOM_64_CHAR_HEX>`. These run after the script's rules so that the rules see
+   the raw values and take precedence.
+
+Because the base URL is replaced after the script's rules, write rules for values
+within Inferno URLs without the base URL. For example, a rule with pattern
+`/resume\?token=\w+/` and replacement `resume?token=<TOKEN>` stores
+`<INFERNO_BASE_URL>/custom/demo/resume?token=<TOKEN>` whichever Inferno the script
+runs against. Rules can also match URLs that happen to
+start with the base URL of one Inferno, such as canonical URLs under
+`https://inferno.healthit.gov/suites`, so that they're normalized the same way when
+run against any Inferno. Keep such rules specific to those URLs (e.g., include the
+canonical's path): a rule for `https://inferno.healthit.gov/suites` alone also
+matches that Inferno's own URLs when run against it, so they would be stored
+differently than when run elsewhere.
 
 The base URL is replaced only where it's a URL to the same Inferno: where it's
 followed by `/`, `?`, `#`, or the end of the URL (whitespace, a quote or bracket, or
@@ -76,15 +87,15 @@ when the base URL ends in `/suites`. It also isn't replaced in a different case
 without its scheme (`localhost:4567`), or when URL-encoded twice. Add rules for
 these to a script's `normalized_strings` if its results need them.
 
-Set `comparison_config.default_normalizations: false` in a script to skip steps 2
-and 4 and compare those values exactly.
+Set `comparison_config.default_normalizations: false` in a script to skip the
+timestamp, base URL, and hex value normalizations and compare those values exactly.
 
 Expected results are stored already normalized, so after adding, changing, or
 removing a rule (or renaming a session), regenerate the affected expected results
 with `-u` and review the diff.
 
 The standalone `inferno session compare -f` command applies the default
-normalizations (steps 2 and 4) for the Inferno given with `-I` (or the default
+normalizations (timestamps, base URL, and hex values) for the Inferno given with `-I` (or the default
 base URL), but it doesn't know the script's sessions or its `normalized_strings`.
 Compare files that contain `<NAME.session_id>` placeholders or depend on the
 script's rules by running the script.
@@ -107,19 +118,23 @@ comparison_config:
   normalized_strings:
     # UUIDs. Use only if the script's UUIDs are generated on each run: fixed
     # UUIDs, such as resource ids from fixtures, should usually be compared.
-    - pattern: '/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i'
-      replacement: '<UUID>'
+    - replacement: <UUID>
+      pattern: /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
     # JWTs, which usually contain issued-at and expiration times. The signature
     # segment is empty for unsigned (alg: none) tokens.
-    - pattern: '/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/'
-      replacement: '<JWT>'
-    # OAuth authorization codes and state values in query strings, keeping the
-    # parameter name (\1 is the text matched by the parenthesized group).
-    - pattern: '/\b(state|code)=[^&\s"]+/'
-      replacement: '\1=<OAUTH_VALUE>'
+    - replacement: '<JWT>'
+      pattern: /eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/
+    # PKCE use in OAuth
+    - replacement: code_challenge=<CODE_CHALLENGE>
+      pattern: /code_challenge=[A-Za-z0-9_-]{43}/
+    # Timestamps in a decoded JWT
+    - replacement: <EXP>
+      pattern: '/"exp\\*":\s*\K\d{10}/'
+    - replacement: <IAT>
+      pattern: '/"iat\\*":\s*\K\d{10}/'
 ```
 
-Prefer rules tied to where a value appears, like the OAuth rule above, over rules
+Prefer rules tied to where a value appears, like the code challenge rule above, over rules
 for a value's general shape. A rule for any long base64 string, for example, also
 matches attachments and other fixed content. Unlike plain strings, regex rules
 aren't also applied to the URL-encoded form of what they match.

@@ -42,11 +42,11 @@ module Inferno
     #                                              #    session's id is replaced with <NAME.session_id> (NAME is
     #                                              #    the session name or suite id). Expected results files are
     #                                              #    stored with all normalizations applied.
-    #     default_normalizations: false            # optional; by default the Inferno base URL (with or without
-    #                                              #    its default port) is replaced with
-    #                                              #    <inferno_base_url> and ISO 8601 timestamps with
-    #                                              #    <TIMESTAMP> (before normalized_strings), and 64-character
-    #                                              #    lowercase hex values (e.g., SecureRandom.hex(32)) with
+    #     default_normalizations: false            # optional; by default ISO 8601 timestamps are replaced
+    #                                              #    with <TIMESTAMP> (before normalized_strings), and the
+    #                                              #    Inferno base URL (with or without its default port)
+    #                                              #    with <INFERNO_BASE_URL> and 64-character lowercase hex
+    #                                              #    values (e.g., SecureRandom.hex(32)) with
     #                                              #    <RANDOM_64_CHAR_HEX> (after normalized_strings).
     #                                              #    Set to false to disable these default normalizations.
     #     compare_messages: false                  # optional; set any of these to false to skip that comparison
@@ -60,9 +60,10 @@ module Inferno
     #                                              #    both expected and actual before comparing
     #                                              #    (result messages, messages, request URLs, and
     #                                              #    input/output values). Applied after the session id
-    #                                              #    and default normalizations, except the 64-character
-    #                                              #    lowercase hex value normalization, so rules can refer to
-    #                                              #    their placeholders (e.g. <inferno_base_url>).
+    #                                              #    and timestamp normalizations, so rules can refer to
+    #                                              #    their placeholders (e.g. <NAME.session_id>), and before
+    #                                              #    the base URL and 64-character lowercase hex value
+    #                                              #    normalizations, so rules see those raw values.
     #                                              #    potential formats for normalized_strings entries:
     #       - "http://other-value.example.com"     # plain string: replaced with <NORMALIZED>;
     #                                              #    URL-encoded form is also replaced automatically.

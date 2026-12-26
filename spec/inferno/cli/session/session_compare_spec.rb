@@ -604,12 +604,12 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
   describe '.standard_normalized_strings' do
     let(:base_url) { 'http://localhost:4567' }
     let(:base_url_rule) do
-      { 'patterns' => described_class.inferno_base_url_patterns(base_url), 'replacement' => '<inferno_base_url>' }
+      { 'patterns' => described_class.inferno_base_url_patterns(base_url), 'replacement' => '<INFERNO_BASE_URL>' }
     end
 
     it 'wraps the given rules in the default normalizations' do
       expect(described_class.standard_normalized_strings(['http://other.example.com'], base_url))
-        .to eq([base_url_rule, described_class::TIMESTAMP_NORMALIZATION, 'http://other.example.com',
+        .to eq([described_class::TIMESTAMP_NORMALIZATION, 'http://other.example.com', base_url_rule,
                 described_class::RANDOM_64_CHAR_HEX_NORMALIZATION])
     end
 
@@ -646,26 +646,26 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
     # normalization rule (see SessionCompare::BASE_URL_BOUNDARY); change a row only deliberately.
     base_url_cases = [
       # Continues the URL to the same server, or ends it
-      ['http://localhost:4567', 'http://localhost:4567/x', '<inferno_base_url>/x'],
-      ['http://localhost:4567', 'http://localhost:4567?a=1', '<inferno_base_url>?a=1'],
-      ['http://localhost:4567', 'http://localhost:4567#f', '<inferno_base_url>#f'],
-      ['http://localhost:4567', 'http://localhost:4567', '<inferno_base_url>'],
-      ['http://localhost:4567', "'http://localhost:4567'", "'<inferno_base_url>'"],
-      ['http://localhost:4567', '"http://localhost:4567"', '"<inferno_base_url>"'],
-      ['http://localhost:4567', '(http://localhost:4567)', '(<inferno_base_url>)'],
-      ['http://localhost:4567', '<http://localhost:4567>', '<<inferno_base_url>>'],
-      ['http://localhost:4567', 'http://localhost:4567, next', '<inferno_base_url>, next'],
-      ['http://localhost:4567', 'http://localhost:4567; next', '<inferno_base_url>; next'],
-      ['http://localhost:4567', "http://localhost:4567\nnext", "<inferno_base_url>\nnext"],
-      ['http://localhost:4567', 'Redirected to http://localhost:4567.', 'Redirected to <inferno_base_url>.'],
-      ['http://localhost:4567', 'Redirect to http://localhost:4567: failed', 'Redirect to <inferno_base_url>: failed'],
-      ['http://localhost', 'Redirect to http://localhost: failed', 'Redirect to <inferno_base_url>: failed'],
-      ['https://h.example.com/suites', 'see https://h.example.com/suites: failed', 'see <inferno_base_url>: failed'],
+      ['http://localhost:4567', 'http://localhost:4567/x', '<INFERNO_BASE_URL>/x'],
+      ['http://localhost:4567', 'http://localhost:4567?a=1', '<INFERNO_BASE_URL>?a=1'],
+      ['http://localhost:4567', 'http://localhost:4567#f', '<INFERNO_BASE_URL>#f'],
+      ['http://localhost:4567', 'http://localhost:4567', '<INFERNO_BASE_URL>'],
+      ['http://localhost:4567', "'http://localhost:4567'", "'<INFERNO_BASE_URL>'"],
+      ['http://localhost:4567', '"http://localhost:4567"', '"<INFERNO_BASE_URL>"'],
+      ['http://localhost:4567', '(http://localhost:4567)', '(<INFERNO_BASE_URL>)'],
+      ['http://localhost:4567', '<http://localhost:4567>', '<<INFERNO_BASE_URL>>'],
+      ['http://localhost:4567', 'http://localhost:4567, next', '<INFERNO_BASE_URL>, next'],
+      ['http://localhost:4567', 'http://localhost:4567; next', '<INFERNO_BASE_URL>; next'],
+      ['http://localhost:4567', "http://localhost:4567\nnext", "<INFERNO_BASE_URL>\nnext"],
+      ['http://localhost:4567', 'Redirected to http://localhost:4567.', 'Redirected to <INFERNO_BASE_URL>.'],
+      ['http://localhost:4567', 'Redirect to http://localhost:4567: failed', 'Redirect to <INFERNO_BASE_URL>: failed'],
+      ['http://localhost', 'Redirect to http://localhost: failed', 'Redirect to <INFERNO_BASE_URL>: failed'],
+      ['https://h.example.com/suites', 'see https://h.example.com/suites: failed', 'see <INFERNO_BASE_URL>: failed'],
       # The scheme's default port, spelled out or not
-      ['http://localhost', 'http://localhost/x', '<inferno_base_url>/x'],
-      ['http://localhost', 'http://localhost:80/x', '<inferno_base_url>/x'],
-      ['https://h.example.com/suites', 'https://h.example.com:443/suites/x', '<inferno_base_url>/x'],
-      ['http://localhost:80/inferno', 'http://localhost/inferno/x', '<inferno_base_url>/x'],
+      ['http://localhost', 'http://localhost/x', '<INFERNO_BASE_URL>/x'],
+      ['http://localhost', 'http://localhost:80/x', '<INFERNO_BASE_URL>/x'],
+      ['https://h.example.com/suites', 'https://h.example.com:443/suites/x', '<INFERNO_BASE_URL>/x'],
+      ['http://localhost:80/inferno', 'http://localhost/inferno/x', '<INFERNO_BASE_URL>/x'],
       # A different server or resource
       ['http://localhost:4567', 'http://localhost:45678/x', 'http://localhost:45678/x'],
       ['http://localhost:4567', 'http://localhost:4567.evil.com/x', 'http://localhost:4567.evil.com/x'],
@@ -679,17 +679,17 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
       ['https://h.example.com/suites', 'https://h.example.com/suites%20x', 'https://h.example.com/suites%20x'],
       ['https://h.example.com/suites', 'https://h.example.com:8443/suites/x', 'https://h.example.com:8443/suites/x'],
       # URL-encoded, e.g., in a redirect_uri value
-      ['http://localhost:4567', 'u=http%3A%2F%2Flocalhost%3A4567%2Fcb&x=1', 'u=<inferno_base_url>%2Fcb&x=1'],
-      ['http://localhost:4567', 'u=http%3A%2F%2Flocalhost%3A4567&x=1', 'u=<inferno_base_url>&x=1'],
-      ['http://localhost', 'u=http%3A%2F%2Flocalhost%3A80%2Fcb', 'u=<inferno_base_url>%2Fcb'],
+      ['http://localhost:4567', 'u=http%3A%2F%2Flocalhost%3A4567%2Fcb&x=1', 'u=<INFERNO_BASE_URL>%2Fcb&x=1'],
+      ['http://localhost:4567', 'u=http%3A%2F%2Flocalhost%3A4567&x=1', 'u=<INFERNO_BASE_URL>&x=1'],
+      ['http://localhost', 'u=http%3A%2F%2Flocalhost%3A80%2Fcb', 'u=<INFERNO_BASE_URL>%2Fcb'],
       ['http://localhost:4567', 'u=http%3A%2F%2Flocalhost%3A45678%2Fcb', 'u=http%3A%2F%2Flocalhost%3A45678%2Fcb'],
       ['http://localhost', 'u=http%3A%2F%2Flocalhost%3A4567%2Fcb', 'u=http%3A%2F%2Flocalhost%3A4567%2Fcb'],
       ['https://h.example.com/suites', 'u=https%3A%2F%2Fh.example.com%2Fsuites.json',
        'u=https%3A%2F%2Fh.example.com%2Fsuites.json'],
       # URL-encoded with lowercase percent-escapes (e.g., by .NET's HttpUtility.UrlEncode)
-      ['http://localhost:4567', 'u=http%3a%2f%2flocalhost%3a4567%2fcb', 'u=<inferno_base_url>%2fcb'],
-      ['http://localhost', 'u=http%3a%2f%2flocalhost%3a80%2fcb', 'u=<inferno_base_url>%2fcb'],
-      ['https://h.example.com/suites', 'u=https%3a%2f%2fh.example.com%2fsuites%2fx', 'u=<inferno_base_url>%2fx'],
+      ['http://localhost:4567', 'u=http%3a%2f%2flocalhost%3a4567%2fcb', 'u=<INFERNO_BASE_URL>%2fcb'],
+      ['http://localhost', 'u=http%3a%2f%2flocalhost%3a80%2fcb', 'u=<INFERNO_BASE_URL>%2fcb'],
+      ['https://h.example.com/suites', 'u=https%3a%2f%2fh.example.com%2fsuites%2fx', 'u=<INFERNO_BASE_URL>%2fx'],
       ['http://localhost:4567', 'u=http%3a%2f%2flocalhost%3a45678%2fcb', 'u=http%3a%2f%2flocalhost%3a45678%2fcb'],
       ['http://localhost', 'u=http%3a%2f%2flocalhost%3a4567%2fcb', 'u=http%3a%2f%2flocalhost%3a4567%2fcb'],
       # Known gaps, documented in the execution scripts README: not normalized
