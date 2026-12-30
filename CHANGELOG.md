@@ -13,6 +13,7 @@
       compare_io: false
     ```
     Don't use `-u` with these settings in place; see [Comparing Against Expected Results Files in the Prior Format](https://inferno-framework.github.io/docs/advanced-test-features/scripting-execution.html#comparing-against-expected-results-files-in-the-prior-format) for how to migrate.
+  * NOTE: When messages are compared, results that differ only in warning or info messages (which often vary between runs, e.g., with terminology server responses) now pass by default in both `execute_script` and `session compare`. They are still reported as not matched (`"matched": false` with `"passed": true` in `session compare` output), the actual results and comparison files are still written, and the number of tolerated differences is reported. Use `--strict-messages`, or `strict_messages: true` in a script's `comparison_config`, to fail on these differences.
   * NOTE: Execution scripts are an experimental feature and breaking changes like those here may continue until formal release.
 
 ## 1.7.0

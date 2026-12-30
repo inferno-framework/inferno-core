@@ -540,20 +540,43 @@ RSpec.describe Inferno::CLI::ExecuteScript do
 
     it 'returns true when the expected file exists and results match' do
       allow(File).to receive(:exist?).with(expected_file).and_return(true)
-      allow(mock_compare).to receive(:results_match?).and_return(true)
+      allow(mock_compare).to receive_messages(results_match?: true, results_pass?: true)
 
       expect(instance.send(:compare_session, session)).to be(true)
     end
 
     it 'returns false and saves files when the expected file exists but results do not match' do
       allow(File).to receive(:exist?).with(expected_file).and_return(true)
-      allow(mock_compare).to receive_messages(results_match?: false, expected_results: [])
+      allow(mock_compare).to receive_messages(results_match?: false, results_pass?: false, expected_results: [])
       allow(mock_compare).to receive(:save_actual_results_to_file)
       allow(mock_compare).to receive(:save_comparison_csv_to_file)
 
       expect(instance.send(:compare_session, session)).to be(false)
       expect(mock_compare).to have_received(:save_actual_results_to_file)
       expect(mock_compare).to have_received(:save_comparison_csv_to_file)
+    end
+
+    context 'when only warning or info messages differ' do
+      around do |example|
+        verbose = $VERBOSE
+        $VERBOSE = false
+        example.run
+      ensure
+        $VERBOSE = verbose
+      end
+
+      it 'returns true, saves files, and reports the tolerated differences' do
+        allow(File).to receive(:exist?).with(expected_file).and_return(true)
+        allow(mock_compare).to receive_messages(results_match?: false, results_pass?: true, expected_results: [],
+                                                save_comparison_csv_to_file: '/tmp/compared_results.csv')
+        allow(mock_compare).to receive(:save_actual_results_to_file)
+        allow(mock_compare).to receive(:tolerated_differences_summary).with('/tmp/compared_results.csv')
+          .and_return('Passed despite 2 warning/info message differences')
+
+        expect { expect(instance.send(:compare_session, session)).to be(true) }
+          .to output(/matched expected results\? false\n  Passed despite 2 warning/).to_stderr
+        expect(mock_compare).to have_received(:save_actual_results_to_file)
+      end
     end
 
     context 'when results do not match' do
@@ -567,7 +590,7 @@ RSpec.describe Inferno::CLI::ExecuteScript do
 
       before do
         allow(File).to receive(:exist?).with(expected_file).and_return(true)
-        allow(mock_compare).to receive(:results_match?).and_return(false)
+        allow(mock_compare).to receive_messages(results_match?: false, results_pass?: false)
         allow(mock_compare).to receive(:save_actual_results_to_file)
         allow(mock_compare).to receive(:save_comparison_csv_to_file)
       end
@@ -847,6 +870,31 @@ RSpec.describe Inferno::CLI::ExecuteScript do
         instance = build_instance(config, base_options.merge(option.to_sym => true))
         expect(instance.send(:compare_options, '/tmp/expected.json', suite_id)[option.to_sym]).to be(false)
       end
+    end
+
+    it 'does not compare messages strictly by default' do
+      expect(build_instance(base_config).send(:compare_options, '/tmp/expected.json', suite_id)[:strict_messages])
+        .to be(false)
+    end
+
+    it 'compares messages strictly when comparison_config sets strict_messages' do
+      config = base_config.merge('comparison_config' => { 'strict_messages' => 'True' })
+      expect(build_instance(config).send(:compare_options, '/tmp/expected.json', suite_id)[:strict_messages])
+        .to be(true)
+    end
+
+    it 'compares messages strictly when the CLI sets strict_messages, even when comparison_config turns it off' do
+      config = base_config.merge('comparison_config' => { 'strict_messages' => false })
+      instance = build_instance(config, base_options.merge(strict_messages: true))
+      expect(instance.send(:compare_options, '/tmp/expected.json', suite_id)[:strict_messages]).to be(true)
+    end
+
+    it "lets a session's strict_messages setting take precedence over the script's" do
+      config = multi_session_config({ 'strict_messages' => true,
+                                      'sessions' => { 'sender' => { 'strict_messages' => false } } })
+      instance = build_instance(config, session_ids: %w[receiver-id sender-id])
+      expect(instance.send(:compare_options, '/tmp/expected.json', 'sender')[:strict_messages]).to be(false)
+      expect(instance.send(:compare_options, '/tmp/expected.json', 'receiver')[:strict_messages]).to be(true)
     end
 
     it 'does not turn on a comparison the CLI turns off when comparison_config sets it to true' do
@@ -1508,7 +1556,7 @@ RSpec.describe Inferno::CLI::ExecuteScript do
       end
     end
 
-    %w[default_normalizations normalize_session_ids].each do |key|
+    %w[default_normalizations normalize_session_ids strict_messages].each do |key|
       it "exits 1 when #{key} is not a boolean" do
         expect_exit_with_error(single_session_config({ key => 'no' }),
                                /comparison_config.#{key} must be true or false/)

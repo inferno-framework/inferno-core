@@ -180,7 +180,7 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
       expect(expected_results_request).to have_been_made.once
     end
 
-    it 'fails when different numbers of messages' do
+    it 'fails when different numbers of messages with strict_messages' do
       actual_results_request =
         stub_request(
           :get,
@@ -194,7 +194,7 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
         ).to_return(status: 200, body: [result_with_messages].to_json)
 
       options = { inferno_base_url: inferno_host, expected_results_session: expected_results_session_id,
-                  compare_messages: true }
+                  compare_messages: true, strict_messages: true }
       expect do
         expect { described_class.new(actual_results_session_id, options).run }
           .to raise_error(an_instance_of(SystemExit).and(having_attributes(status: 3)))
@@ -203,7 +203,7 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
       expect(expected_results_request).to have_been_made.once
     end
 
-    it 'fails when the same number of messages, but different ones' do
+    it 'fails when the same number of messages, but different ones, with strict_messages' do
       actual_results_request =
         stub_request(
           :get,
@@ -217,7 +217,7 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
         ).to_return(status: 200, body: [result_with_messages].to_json)
 
       options = { inferno_base_url: inferno_host, expected_results_session: expected_results_session_id,
-                  compare_messages: true }
+                  compare_messages: true, strict_messages: true }
       expect do
         expect { described_class.new(actual_results_session_id, options).run }
           .to raise_error(an_instance_of(SystemExit).and(having_attributes(status: 3)))
@@ -271,6 +271,67 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
       end.to output(/.+/).to_stdout
       expect(actual_results_request).to have_been_made.once
       expect(expected_results_request).to have_been_made.once
+    end
+
+    context 'when only warning or info messages differ' do
+      let(:expected_body) do
+        result_with_messages.merge(messages: result_with_messages[:messages].first(2)).to_json
+      end
+      let(:options) do
+        { inferno_base_url: inferno_host, expected_results_session: expected_results_session_id,
+          compare_messages: true }
+      end
+
+      before do
+        stub_request(:get, "#{inferno_host}/api/test_sessions/#{actual_results_session_id}/results")
+          .to_return(status: 200, body: [result_with_messages].to_json)
+        stub_request(:get, "#{inferno_host}/api/test_sessions/#{expected_results_session_id}/results")
+          .to_return(status: 200, body: "[#{expected_body}]")
+      end
+
+      # warn is silent when $VERBOSE is nil
+      around do |example|
+        verbose = $VERBOSE
+        $VERBOSE = false
+        example.run
+      ensure
+        $VERBOSE = verbose
+      end
+
+      it 'passes, reporting the results as not matched and the differences tolerated' do
+        expect do
+          expect do
+            expect { described_class.new(actual_results_session_id, options).run }
+              .to raise_error(an_instance_of(SystemExit).and(having_attributes(status: 0)))
+          end.to output(/\A\{\n  "matched": false,\n  "passed": true,.*"matched": false,\n      "passed": true/m)
+            .to_stdout
+        end.to output(%r{Passed despite 1 warning/info message difference \(use --strict-messages}).to_stderr
+      end
+
+      it 'fails with strict_messages' do
+        expect do
+          expect { described_class.new(actual_results_session_id, options.merge(strict_messages: true)).run }
+            .to raise_error(an_instance_of(SystemExit).and(having_attributes(status: 3)))
+        end.to output(/"passed": false/).to_stdout
+      end
+
+      it 'writes the actual results and comparison files for an expected results file, and points to the CSV' do
+        Dir.mktmpdir do |dir|
+          expected_file = File.join(dir, 'script_expected.json')
+          File.write(expected_file, "[#{expected_body}]")
+          file_options = options.except(:expected_results_session).merge(expected_results_file: expected_file)
+
+          csv_path = %r{#{Regexp.escape(dir)}/script_compared_results_[^/\n]+\.csv\n}
+          expect do
+            expect do
+              expect { described_class.new(actual_results_session_id, file_options).run }
+                .to raise_error(an_instance_of(SystemExit).and(having_attributes(status: 0)))
+            end.to output(/"passed": true/).to_stdout
+          end.to output(/difference \(use --strict-messages to fail on these\); see #{csv_path}/).to_stderr
+          expect(Dir.glob(File.join(dir, 'script_actual_results_*.json')).length).to eq(1)
+          expect(Dir.glob(File.join(dir, 'script_compared_results_*.csv')).length).to eq(1)
+        end
+      end
     end
   end
 
@@ -905,6 +966,30 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
     end
   end
 
+  describe '#tolerated_differences_summary' do
+    let(:compare) { described_class.new(actual_results_session_id, { inferno_base_url: inferno_host }) }
+
+    def stub_tolerated_counts(*counts)
+      compared_results = counts.map do |count|
+        instance_double(described_class::ComparedTestResult, tolerated_message_difference_count: count)
+      end
+      allow(compare).to receive(:compared_results).and_return(compared_results)
+    end
+
+    it 'counts the tolerated differences of every result' do
+      stub_tolerated_counts(1, 0, 2)
+      expect(compare.tolerated_differences_summary)
+        .to eq('Passed despite 3 warning/info message differences (use --strict-messages to fail on these)')
+    end
+
+    it 'uses the singular for one difference and points to the comparison file when given' do
+      stub_tolerated_counts(1)
+      expect(compare.tolerated_differences_summary('/tmp/compared.csv'))
+        .to eq('Passed despite 1 warning/info message difference (use --strict-messages to fail on these); ' \
+               'see /tmp/compared.csv')
+    end
+  end
+
   describe described_class::ComparedTestResult do
     let(:base_result) do
       { 'result' => 'pass', 'test_id' => 'test-id-1' }
@@ -1160,6 +1245,68 @@ RSpec.describe Inferno::CLI::Session::SessionCompare do
         r = compared(expected, actual, options)
         expect(r.format_unordered_comparisons_for_csv(r.io_comparisons, :expected)).to eq('! output c: a\nb')
         expect(r.format_unordered_comparisons_for_csv(r.io_comparisons, :actual)).to eq('! output c: a\\\\nb')
+      end
+    end
+
+    describe '#passed?' do
+      let(:options) { { compare_messages: true, compare_result_message: true } }
+      let(:expected) do
+        base_result.merge('result_message' => 'done',
+                          'messages' => [{ 'type' => 'error', 'message' => 'bad' },
+                                         { 'type' => 'warning', 'message' => 'iffy' }])
+      end
+
+      it 'passes when warning and info messages are missing or additional on either side' do
+        actual = expected.merge('messages' => [{ 'type' => 'error', 'message' => 'bad' },
+                                               { 'type' => 'info', 'message' => 'new' }])
+        result = compared(expected, actual, options)
+        expect([result.same_result?, result.passed?]).to eq([false, true])
+        expect(result.tolerated_message_difference_count).to eq(2)
+      end
+
+      it 'fails when an error message differs' do
+        actual = expected.merge('messages' => [{ 'type' => 'warning', 'message' => 'iffy' }])
+        expect(compared(expected, actual, options).passed?).to be(false)
+      end
+
+      it 'fails when a message of an unknown type differs' do
+        actual = expected.merge('messages' => expected['messages'] + [{ 'type' => 'notice', 'message' => 'new' }])
+        expect(compared(expected, actual, options).passed?).to be(false)
+      end
+
+      it 'fails when a warning becomes an error' do
+        actual = expected.merge('messages' => [{ 'type' => 'error', 'message' => 'bad' },
+                                               { 'type' => 'error', 'message' => 'iffy' }])
+        expect(compared(expected, actual, options).passed?).to be(false)
+      end
+
+      it 'fails when warning messages differ and another compared field differs' do
+        actual = expected.merge('result_message' => 'other', 'messages' => expected['messages'].first(1))
+        expect(compared(expected, actual, options).passed?).to be(false)
+      end
+
+      it 'fails when warning messages differ and the result differs' do
+        actual = expected.merge('result' => 'fail', 'messages' => expected['messages'].first(1))
+        expect(compared(expected, actual, options).passed?).to be(false)
+      end
+
+      it 'fails when warning messages differ with strict_messages' do
+        actual = expected.merge('messages' => expected['messages'].first(1))
+        expect(compared(expected, actual, options.merge(strict_messages: true)).passed?).to be(false)
+      end
+
+      it 'fails for a result on only one side' do
+        expect(compared(expected, nil, options).passed?).to be(false)
+      end
+
+      it 'counts no tolerated differences when the results match' do
+        result = compared(expected, expected, options)
+        expect([result.passed?, result.tolerated_message_difference_count]).to eq([true, 0])
+      end
+
+      it 'includes whether the result passed in its hash' do
+        actual = expected.merge('messages' => expected['messages'].first(1))
+        expect(compared(expected, actual, options).to_h).to include(matched: false, passed: true)
       end
     end
   end

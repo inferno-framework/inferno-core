@@ -115,6 +115,13 @@ module Inferno
              type: :boolean,
              default: true,
              desc: 'Compare messages array when comparing results.'
+      option :strict_messages,
+             type: :boolean,
+             default: false,
+             desc: 'Fail when warning or info messages differ, for every script and session. By default, ' \
+                   'results that differ only in warning or info messages pass, though actual results ' \
+                   'and comparison files are still written. Scripts can also set strict_messages in ' \
+                   'their comparison_config.'
       option :compare_result_message,
              aliases: ['-r'],
              type: :boolean,
@@ -167,6 +174,7 @@ module Inferno
             allow_commands: options[:allow_commands],
             update_expected: options[:update_expected],
             compare_messages: options[:compare_messages],
+            strict_messages: options[:strict_messages],
             compare_result_message: options[:compare_result_message],
             compare_requests: options[:compare_requests],
             compare_io: options[:compare_io],

@@ -57,6 +57,13 @@ module Inferno
     #                                              #    expected results files (the command line flags don't
     #                                              #    change what's stored); regenerate them with -u after
     #                                              #    changing these.
+    #     strict_messages: true                    # optional; by default results that differ only in
+    #                                              #    warning or info messages pass (an actual results JSON
+    #                                              #    file and CSV diff are still written), since dependencies
+    #                                              #    like tx.fhir.org can change. Set to true to fail on
+    #                                              #    these differences, e.g., when testing an update to the
+    #                                              #    validator or an Inferno-hosted terminology server. The
+    #                                              #    --strict-messages command line flag does this for every script.
     #     normalized_strings:                      # optional; global normalization rules applied to
     #                                              #    both expected and actual before comparing
     #                                              #    (result messages, messages, request URLs, and
@@ -108,10 +115,10 @@ module Inferno
     #       my_name:                               # matches session name key (sessions[*].name or suite)
     #         expected_results_file: expected.json # optional; defaults to <yaml basename>_<name>_expected.json
     #         compare_requests: false              # optional; compare_messages, compare_result_message,
-    #                                              #   compare_requests, and compare_io can also be set for a
-    #                                              #   single session, taking precedence over the script's
-    #                                              #   setting (e.g., true to compare requests for only this
-    #                                              #   session)
+    #                                              #   compare_requests, compare_io, and strict_messages can
+    #                                              #   also be set for a single session, taking precedence
+    #                                              #   over the script's setting (e.g., true to compare
+    #                                              #   requests for only this session)
     #         alternate_expected_files:            # optional; same structure as single-session above
     #           - file: alt_expected.json
     #             when:
@@ -379,7 +386,8 @@ module Inferno
         session_config['name']&.to_s || session_config['suite']
       end
 
-      COMPARISON_SETTINGS = Session::SessionCompare::OPTIONAL_COMPARISON_FIELDS.keys.map(&:to_s).freeze
+      COMPARISON_SETTINGS =
+        (Session::SessionCompare::OPTIONAL_COMPARISON_FIELDS.keys.map(&:to_s) + %w[strict_messages]).freeze
       BOOLEAN_COMPARISON_SETTINGS = (COMPARISON_SETTINGS + %w[default_normalizations normalize_session_ids]).freeze
       # Settings that apply to the whole script, and so are only read directly under comparison_config
       SCRIPT_COMPARISON_KEYS = %w[default_normalizations normalize_session_ids normalized_strings].freeze
@@ -1328,9 +1336,10 @@ module Inferno
           unless matched
             warn_if_older_format(cmp.expected_results)
             cmp.save_actual_results_to_file
-            cmp.save_comparison_csv_to_file
+            comparison_csv_file = cmp.save_comparison_csv_to_file
+            warn "  #{cmp.tolerated_differences_summary(comparison_csv_file)}" if cmp.results_pass?
           end
-          matched
+          cmp.results_pass?
         else
           warn "  Expected results file not found; writing actual results to #{expected_file}"
           results = Session::SessionResults.new(session.session_id, options).results_for_session(session.session_id)
@@ -1485,6 +1494,7 @@ module Inferno
         {
           expected_results_file: expected_file,
           **optional_comparisons(script_disabled),
+          strict_messages: strict_messages?(session_key),
           only_different_messages: options[:only_different_messages],
           inferno_base_url: options[:inferno_base_url],
           normalized_strings:,
@@ -1514,6 +1524,16 @@ module Inferno
         Session::SessionCompare::OPTIONAL_COMPARISON_FIELDS.keys.index_with do |option|
           options[option].present? && script_disabled.exclude?(option)
         end
+      end
+
+      # Warning and info message differences fail the comparison when the command line or the script
+      # asks for strict message comparison: a session's setting, when it has one, takes precedence
+      # over the script's, but the command line flag applies to every session.
+      def strict_messages?(session_key)
+        return true if options[:strict_messages]
+
+        value = comparison_session_config(session_key)['strict_messages']
+        (value.nil? ? comparison_config['strict_messages'] : value).to_s.downcase == 'true'
       end
 
       def default_normalizations?

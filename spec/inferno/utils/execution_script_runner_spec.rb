@@ -171,6 +171,23 @@ RSpec.describe Inferno::Utils::ExecutionScriptRunner do
       end
     end
 
+    context 'when strict_messages is true' do
+      it 'passes --strict-messages to the command' do
+        stub_subprocess(
+          'bundle', 'exec', 'inferno', 'execute_script', 'execution_scripts/my_test.yaml',
+          '--strict-messages',
+          output: '', exitstatus: 0
+        )
+
+        described_class.run_all(strict_messages: true)
+
+        expect(Open3).to have_received(:popen2e).with(
+          'bundle', 'exec', 'inferno', 'execute_script', 'execution_scripts/my_test.yaml',
+          '--strict-messages'
+        )
+      end
+    end
+
     context 'when compare_messages is false' do
       it 'passes --no-compare-messages to the command' do
         stub_subprocess(
@@ -315,6 +332,17 @@ RSpec.describe Inferno::Utils::ExecutionScriptRunner do
       context 'when a _error script exits 3 and results matched expected' do
         before do
           stub_subprocess(output: "Actual results matched expected results? true\n", exitstatus: 3)
+        end
+
+        it 'treats it as a pass' do
+          expect { described_class.run_all(allow_known_errors: true) }.to_not raise_error
+        end
+      end
+
+      context 'when a _error script exits 3 and results differed only in warning/info messages' do
+        before do
+          stub_subprocess(output: "Actual results matched expected results? false\n" \
+                                  "Passed despite 2 warning/info message differences\n", exitstatus: 3)
         end
 
         it 'treats it as a pass' do

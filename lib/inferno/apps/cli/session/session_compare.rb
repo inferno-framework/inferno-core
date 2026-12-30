@@ -36,6 +36,14 @@ module Inferno
             default: false,
             desc: 'Compare messages when comparing results.'
           },
+          strict_messages: {
+            type: :boolean,
+            default: false,
+            desc: 'When comparing messages, fail when warning or info messages differ. By default, ' \
+                  'results that differ only in warning or info messages pass, though they are ' \
+                  'reported as not matched, since these messages often vary between runs (e.g., ' \
+                  'with terminology server responses).'
+          },
           compare_result_message: {
             aliases: ['-r'],
             type: :boolean,
@@ -338,14 +346,23 @@ module Inferno
           display_compared_results
           if output_directory.present? && !results_match?
             save_actual_results_to_file
-            save_comparison_csv_to_file
+            comparison_csv_file = save_comparison_csv_to_file
           end
+          warn tolerated_differences_summary(comparison_csv_file) if !results_match? && results_pass?
 
-          if results_match?
+          if results_pass?
             exit(0)
           else
             exit(3)
           end
+        end
+
+        # Describes a comparison that passes although some warning or info messages differ.
+        def tolerated_differences_summary(comparison_csv_file = nil)
+          count = compared_results.sum(&:tolerated_message_difference_count)
+          summary = "Passed despite #{count} warning/info message #{'difference'.pluralize(count)} " \
+                    '(use --strict-messages to fail on these)'
+          comparison_csv_file ? "#{summary}; see #{comparison_csv_file}" : summary
         end
 
         def results_timestamp
@@ -374,10 +391,12 @@ module Inferno
                                                     test_suite: session_details['test_suite']))
         end
 
+        # Returns the path of the written file.
         def save_comparison_csv_to_file
           compared_csv_file_name = "#{output_file_prefix}compared_results_#{results_timestamp}#{host_suffix}.csv"
-          File.write(File.join(output_directory, compared_csv_file_name),
-                     compared_results_as_csv)
+          File.join(output_directory, compared_csv_file_name).tap do |path|
+            File.write(path, compared_results_as_csv)
+          end
         end
 
         # Filesystem-safe "_<host>" (plus non-default port, if any) suffix derived from
@@ -406,6 +425,7 @@ module Inferno
         def display_compared_results
           output = {
             matched: results_match?,
+            passed: results_pass?,
             results: compared_results.map(&:to_h)
           }
           puts JSON.pretty_generate(output)
@@ -455,6 +475,12 @@ module Inferno
 
         def results_match?
           compared_results.all?(&:same_result?)
+        end
+
+        # Results pass when they match, or when they differ only in warning or info messages and
+        # strict_messages is off.
+        def results_pass?
+          compared_results.all?(&:passed?)
         end
 
         def expected_results
@@ -532,6 +558,7 @@ module Inferno
             @options = options
             @short_id_map = short_id_map
             @same = same_results?
+            @passed = @same || passes_with_message_differences?
           end
 
           def short_id
@@ -555,10 +582,43 @@ module Inferno
           }.freeze
 
           def same_results?
+            same_except_messages? && (!options[:compare_messages] || same_messages?)
+          end
+
+          # Whether the result and every compared field other than messages match.
+          def same_except_messages?
             return false unless type == 'Compared'
             return false unless expected_result['result'] == actual_result['result']
 
-            OPTIONAL_COMPARISONS.all? { |option, check| !options[option] || send(check) }
+            OPTIONAL_COMPARISONS.except(:compare_messages).all? { |option, check| !options[option] || send(check) }
+          end
+
+          # Message types whose differences don't fail a comparison unless strict_messages is set
+          TOLERATED_MESSAGE_TYPES = %w[warning info].freeze
+
+          # Whether the only differences are in warning or info messages. A message whose type changed
+          # (e.g., from warning to error) leaves an unmatched message of the other type on one side, so
+          # it still fails.
+          def passes_with_message_differences?
+            return false if options[:strict_messages] || !options[:compare_messages]
+
+            same_except_messages? &&
+              unmatched_messages.all? { |message| TOLERATED_MESSAGE_TYPES.include?(message['type'].to_s) }
+          end
+
+          def unmatched_messages
+            message_comparisons.reject { |entry| entry[:match] }.map { |entry| entry[:expected] || entry[:actual] }
+          end
+
+          def passed?
+            @passed
+          end
+
+          # The number of message differences a passing comparison tolerated.
+          def tolerated_message_difference_count
+            return 0 if same_result? || !passed?
+
+            unmatched_messages.size
           end
 
           def same_result_message?
@@ -745,6 +805,7 @@ module Inferno
               id: id,
               type: type,
               matched: same_result?,
+              passed: passed?,
               expected_result: expected_result&.dig('result'),
               actual_result: actual_result&.dig('result')
             }.merge(optional_to_h_fields)
