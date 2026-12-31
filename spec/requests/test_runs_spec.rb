@@ -9,6 +9,23 @@ RSpec.describe '/test_runs' do
   let(:test_session) { test_run.test_session }
   let(:test_run) { repo_create(:test_run, runnable: { test_group_id: }) }
 
+  # Runs are only checked for a job when Sidekiq runs them, which it does not in
+  # the tests. Sidekiq is treated as running, with no jobs queued or in progress.
+  def treat_jobs_as_run_by_sidekiq_with_no_jobs
+    Inferno::Jobs::TestRunMonitor.reset_checks
+    allow(Inferno::Jobs::TestRunMonitor).to receive(:new).and_wrap_original do |original|
+      original.call.tap { |monitor| allow(monitor).to receive(:async_jobs?).and_return(true) }
+    end
+    allow(Sidekiq::Queue).to receive(:all).and_return([])
+    allow(Sidekiq::WorkSet).to receive(:new).and_return([])
+  end
+
+  def make_abandoned(test_run)
+    Inferno::Repositories::TestRuns::Model
+      .where(id: test_run.id)
+      .update(status: 'running', updated_at: Time.now - Inferno::Jobs::TestRunMonitor::GRACE_PERIOD_SECONDS - 10)
+  end
+
   describe 'create' do
     let(:create_path) { router.path(:api_test_runs_create) }
     let(:test_run_definition) do
@@ -71,6 +88,25 @@ RSpec.describe '/test_runs' do
         post_json create_path, test_run_definition
 
         expect(last_response.status).to eq(409)
+      end
+    end
+
+    context 'with a test run in progress that nothing is executing' do
+      it 'ends that run and starts the new one' do
+        treat_jobs_as_run_by_sidekiq_with_no_jobs
+        allow(Inferno::Jobs).to receive(:perform)
+        make_abandoned(test_run)
+        inputs = [
+          { name: 'input1', value: 'value1', type: 'text' },
+          { name: 'input2', value: 'value2', type: 'textarea' }
+        ]
+
+        post_json create_path, test_run_definition.merge(inputs:)
+
+        expect(last_response.status).to eq(200)
+        expect(Inferno::Repositories::TestRuns.new.status_for_test_run(test_run.id)).to eq('done')
+        expect(Inferno::Jobs).to have_received(:perform)
+          .with(Inferno::Jobs::ExecuteTestRun, parsed_body['id'], tags: anything)
       end
     end
 
@@ -150,6 +186,28 @@ RSpec.describe '/test_runs' do
 
       expect(parsed_body).to include(*response_fields)
       expect(parsed_body['id']).to eq(test_run.id)
+    end
+
+    context 'when nothing is executing the run' do
+      it 'ends the run and includes the error results that explain why' do
+        treat_jobs_as_run_by_sidekiq_with_no_jobs
+        make_abandoned(test_run)
+
+        get router.path(:api_test_runs_show, id: test_run.id), include_results: 'true'
+
+        expect(last_response.status).to eq(200)
+        expect(parsed_body['status']).to eq('done')
+        runnable_keys = ['test_id', 'test_group_id', 'test_suite_id', 'result_message']
+        expect(parsed_body['results'].map { |result| result.slice(*runnable_keys) })
+          .to contain_exactly(
+            { 'test_id' => test_suite.groups.first.tests.first.id,
+              'result_message' => Inferno::TestRunner::UNFINISHED_TEST_MESSAGE },
+            { 'test_group_id' => test_group_id },
+            # The suite's result is updated from its only group's result.
+            { 'test_suite_id' => test_suite.id }
+          )
+        expect(parsed_body['results'].pluck('result')).to all(eq('error'))
+      end
     end
   end
 

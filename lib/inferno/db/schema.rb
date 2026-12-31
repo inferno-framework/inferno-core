@@ -33,7 +33,7 @@ Sequel.migration do
       
       primary_key [:id]
       
-      index [:test_suite_id, :validator_name, :suite_options], :unique=>true
+      index [:test_suite_id, :validator_name, :suite_options], :name=>:validator_sessions_test_suite_id_validator_name_suite_options_i, :unique=>true
       index [:validator_session_id], :unique=>true
     end
     

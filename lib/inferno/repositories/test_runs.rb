@@ -77,6 +77,65 @@ module Inferno
         update(test_run_id, status: 'done')
       end
 
+      # The statuses of a run that a job is executing or about to execute.
+      ACTIVE_STATUSES = ['queued', 'running', 'cancelling'].freeze
+
+      # Marks a run that nothing is going to finish as done. A run that is
+      # done or waiting is left alone: a waiting run is not being executed by a
+      # job, and can still be resumed or cancelled. Use
+      # TestRunner.end_unfinished_run to also record results that tell the
+      # tester what happened.
+      #
+      # @param test_run_id [String]
+      # @param idle_before [Time, nil] if given, the run is only marked as done
+      #   when it has not been updated since this time
+      # @return [Boolean] whether the run was marked as done
+      def mark_as_done_if_unfinished(test_run_id, idle_before: nil)
+        runs = self.class::Model.where(id: test_run_id, status: ACTIVE_STATUSES)
+        runs = runs.where { updated_at < idle_before } if idle_before
+
+        runs.update(status: 'done', updated_at: Time.now).positive?
+      end
+
+      # Cancels a waiting run whose wait has expired, as the cancel button in
+      # the UI does: the run is marked as cancelling and the waiting test's
+      # result becomes 'cancel'. The caller must then start a ResumeTestRun job
+      # to cancel the rest of the run's tests and finish it.
+      #
+      # @param test_run_id [String]
+      # @param expired_before [Time] the run is only cancelled if its wait
+      #   expired before this time
+      # @return [Boolean] whether the run was cancelled
+      def cancel_expired_wait(test_run_id, expired_before:)
+        self.class::Model.db.transaction do
+          runs = self.class::Model
+            .where(id: test_run_id, status: 'waiting')
+            .where { wait_timeout < expired_before }
+
+          next false unless runs.update(status: 'cancelling', updated_at: Time.now).positive?
+
+          waiting_result = results_repo.find_waiting_result(test_run_id:)
+          if waiting_result
+            results_repo.update_result(
+              waiting_result.id,
+              'cancel',
+              'Test run automatically cancelled: timed out while waiting.'
+            )
+          end
+          true
+        end
+      end
+
+      # @param test_session_id [String]
+      # @return [Array<Inferno::Entities::TestRun>] the session's runs that are not done
+      def unfinished_test_runs_for_session(test_session_id)
+        self.class::Model
+          .where(test_session_id:)
+          .exclude(status: 'done')
+          .all
+          .map { |record| build_entity(record.to_hash) }
+      end
+
       def mark_as_waiting(test_run_id, identifier, timeout)
         update(
           test_run_id,

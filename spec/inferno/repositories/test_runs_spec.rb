@@ -84,6 +84,95 @@ RSpec.describe Inferno::Repositories::TestRuns do
     end
   end
 
+  describe '#mark_as_done_if_unfinished' do
+    ['queued', 'running', 'cancelling'].each do |status|
+      it "marks a #{status} run as done" do
+        repo.update(test_run.id, status:)
+
+        expect(repo.mark_as_done_if_unfinished(test_run.id)).to be(true)
+        expect(repo.status_for_test_run(test_run.id)).to eq('done')
+      end
+    end
+
+    it 'leaves a waiting run waiting' do
+      repo.mark_as_waiting(test_run.id, 'abc', 300)
+
+      expect(repo.mark_as_done_if_unfinished(test_run.id)).to be(false)
+      expect(repo.status_for_test_run(test_run.id)).to eq('waiting')
+    end
+
+    it 'does not change a run that is already done' do
+      repo.mark_as_done(test_run.id)
+
+      expect(repo.mark_as_done_if_unfinished(test_run.id)).to be(false)
+    end
+
+    it 'does nothing when the run does not exist' do
+      expect(repo.mark_as_done_if_unfinished(SecureRandom.uuid)).to be(false)
+    end
+
+    context 'with idle_before' do
+      it 'marks a run that has not been updated since then as done' do
+        repo.mark_as_running(test_run.id)
+
+        expect(repo.mark_as_done_if_unfinished(test_run.id, idle_before: Time.now + 1)).to be(true)
+      end
+
+      it 'leaves a run that was updated since then' do
+        repo.mark_as_running(test_run.id)
+
+        expect(repo.mark_as_done_if_unfinished(test_run.id, idle_before: Time.now - 60)).to be(false)
+        expect(repo.status_for_test_run(test_run.id)).to eq('running')
+      end
+    end
+  end
+
+  describe '#cancel_expired_wait' do
+    let!(:waiting_result) do
+      repo_create(:result, test_run_id: test_run.id, test_session_id: test_session.id,
+                           runnable: { test_id: BasicTestSuite::Suite.groups.first.tests.first.id }, result: 'wait')
+    end
+
+    before { repo.mark_as_waiting(test_run.id, 'abc', 300) }
+
+    it 'cancels the run and the waiting test when the wait expired before the given time' do
+      expect(repo.cancel_expired_wait(test_run.id, expired_before: Time.now + 301)).to be(true)
+      expect(repo.status_for_test_run(test_run.id)).to eq('cancelling')
+
+      result = Inferno::Repositories::Results.new.find(waiting_result.id)
+      expect(result.result).to eq('cancel')
+      expect(result.result_message)
+        .to eq('Test run automatically cancelled: timed out while waiting.')
+    end
+
+    it 'leaves a run whose wait has not expired' do
+      expect(repo.cancel_expired_wait(test_run.id, expired_before: Time.now)).to be(false)
+      expect(repo.status_for_test_run(test_run.id)).to eq('waiting')
+      expect(Inferno::Repositories::Results.new.find(waiting_result.id).result).to eq('wait')
+    end
+
+    it 'leaves a run that is no longer waiting' do
+      repo.mark_as_no_longer_waiting(test_run.id)
+
+      expect(repo.cancel_expired_wait(test_run.id, expired_before: Time.now + 301)).to be(false)
+      expect(repo.status_for_test_run(test_run.id)).to eq('queued')
+    end
+  end
+
+  describe '#unfinished_test_runs_for_session' do
+    it "returns the session's runs that are not done" do
+      done_run = repo_create(:test_run, test_session:)
+      repo.mark_as_done(done_run.id)
+      repo.mark_as_waiting(test_run.id, 'abc', 300)
+
+      runs = repo.unfinished_test_runs_for_session(test_session.id)
+
+      expect(runs.map(&:id)).to eq([test_run.id])
+      expect(runs.first).to be_a(Inferno::Entities::TestRun)
+      expect(runs.first.status).to eq('waiting')
+    end
+  end
+
   describe '#check_for_active_test_run' do
     context 'with an active test' do
       it 'returns true' do

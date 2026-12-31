@@ -21,7 +21,7 @@ module Inferno
             test_session = test_sessions_repo.find(req.params[:test_session_id])
 
             # if testsession.nil?
-            if test_runs_repo.active_test_run_for_session?(test_session.id)
+            if active_test_run_for_session?(test_session.id)
               halt 409, { error: 'Cannot run new test while another test run is in progress' }.to_json
             end
 
@@ -52,6 +52,18 @@ module Inferno
           rescue StandardError => e
             Application['logger'].error(e.full_message)
             halt 500, { errors: e.message }.to_json
+          end
+
+          # A run that will never finish, or whose wait has expired, is ended
+          # first, so that it does not block the session.
+          def active_test_run_for_session?(test_session_id)
+            return false unless test_runs_repo.active_test_run_for_session?(test_session_id)
+
+            test_runs_repo.unfinished_test_runs_for_session(test_session_id).each do |test_run|
+              Jobs::TestRunMonitor.check(test_run)
+            end
+
+            test_runs_repo.active_test_run_for_session?(test_session_id)
           end
 
           def create_params(params)

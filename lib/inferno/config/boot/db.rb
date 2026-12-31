@@ -25,6 +25,22 @@ module Inferno
           config
         end
 
+        # A database server drops every connection when it restarts. Postgres, for
+        # example, resets all of its processes when one of them is killed for using
+        # too much memory. Sequel does not notice that a pooled connection was
+        # dropped until it next uses it, so without validation each dropped
+        # connection fails the next query made with it, which can be long after
+        # the database has recovered. The connection_validator extension checks a
+        # connection that has been idle for more than
+        # DB_CONNECTION_VALIDATION_TIMEOUT seconds before handing it out, and
+        # replaces it if it no longer works. Connections in active use are not
+        # checked, so this only adds a query to the first use after an idle period.
+        def enable_connection_validation!(connection)
+          connection.extension(:connection_validator)
+          connection.pool.connection_validation_timeout = ENV.fetch('DB_CONNECTION_VALIDATION_TIMEOUT', '5').to_i
+          connection
+        end
+
         def log_sqlite_journal_mode(config, connection, logger)
           return unless config['adapter'] == 'sqlite'
 
@@ -68,6 +84,8 @@ Inferno::Application.register_provider(:db) do
       raise
     end
     connection.sql_log_level = :debug
+
+    Inferno::Config::Boot::Db.enable_connection_validation!(connection)
 
     Inferno::Config::Boot::Db.log_sqlite_journal_mode(config, connection, Inferno::Application['logger'])
 

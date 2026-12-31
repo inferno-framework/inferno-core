@@ -290,6 +290,23 @@ RSpec.describe '/test_sessions' do
       expect(last_response.status).to eq(200)
       expect(parsed_body['id']).to eq(last_test_run.id)
     end
+
+    it 'ends the most recent run when nothing is executing it' do
+      Inferno::Jobs::TestRunMonitor.reset_checks
+      allow(Inferno::Jobs::TestRunMonitor).to receive(:new).and_wrap_original do |original|
+        original.call.tap { |monitor| allow(monitor).to receive(:async_jobs?).and_return(true) }
+      end
+      allow(Sidekiq::Queue).to receive(:all).and_return([])
+      allow(Sidekiq::WorkSet).to receive(:new).and_return([])
+      idle_since = Time.now - Inferno::Jobs::TestRunMonitor::GRACE_PERIOD_SECONDS - 10
+      last_test_run = repo_create(:test_run, test_session_id: test_session.id, status: 'running',
+                                             updated_at: idle_since)
+
+      get router.path(:api_test_sessions_last_test_run, id: test_session.id)
+
+      expect(parsed_body['id']).to eq(last_test_run.id)
+      expect(parsed_body['status']).to eq('done')
+    end
   end
 
   describe '/:id/session_data/apply_preset' do
