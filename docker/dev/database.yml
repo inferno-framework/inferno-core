@@ -1,0 +1,7 @@
+# Used in place of config/database.yml by docker-compose.dev.yml.
+development:
+  adapter: postgres
+  host: db
+  database: inferno_development
+  user: postgres
+  max_connections: 10
