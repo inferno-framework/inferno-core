@@ -31,15 +31,25 @@ module Inferno
       # expired is resuming it.
       WAIT_EXPIRY_BUFFER_SECONDS = 30
 
+      # Reading the queues means reading every job in them, so the runs found to
+      # have a queued job are remembered for this long, and the queues are not
+      # read again for those runs. A run that was not found is always looked for
+      # again, so that a run is never ended because of an out of date list.
+      QUEUED_RUNS_CACHE_SECONDS = 5
+
       @last_checked = {}
+      @queued_test_run_ids = Set.new
+      @queued_test_run_ids_read_at = nil
       @mutex = Mutex.new
 
       class << self
         # @param test_run [Inferno::Entities::TestRun, nil]
+        # @param synchronous [Boolean] whether a waiting run whose wait has
+        #   expired is cancelled before returning, rather than by a job
         # @return [Inferno::Entities::TestRun, nil] the run, reloaded if it was
         #   ended or cancelled
-        def check(test_run)
-          new.check(test_run)
+        def check(test_run, synchronous: false)
+          new.check(test_run, synchronous:)
         end
 
         # Records that a run is being checked for a job.
@@ -56,17 +66,38 @@ module Inferno
           end
         end
 
+        # @return [Boolean] whether the run was found to have a queued job
+        #   within the last QUEUED_RUNS_CACHE_SECONDS
+        def recently_queued?(test_run_id, now = Time.now)
+          @mutex.synchronize do
+            @queued_test_run_ids_read_at.present? &&
+              @queued_test_run_ids_read_at > now - QUEUED_RUNS_CACHE_SECONDS &&
+              @queued_test_run_ids.include?(test_run_id)
+          end
+        end
+
+        def remember_queued(test_run_ids, now = Time.now)
+          @mutex.synchronize do
+            @queued_test_run_ids = test_run_ids
+            @queued_test_run_ids_read_at = now
+          end
+        end
+
         def reset_checks
-          @mutex.synchronize { @last_checked.clear }
+          @mutex.synchronize do
+            @last_checked.clear
+            @queued_test_run_ids = Set.new
+            @queued_test_run_ids_read_at = nil
+          end
         end
       end
 
-      def check(test_run)
+      def check(test_run, synchronous: false)
         return test_run if test_run.nil?
 
         changed =
           if test_run.status == 'waiting'
-            cancel_expired_wait(test_run)
+            cancel_expired_wait(test_run, synchronous:)
           elsif possibly_abandoned?(test_run)
             end_abandoned_test_run(test_run)
           end
@@ -79,7 +110,7 @@ module Inferno
 
       private
 
-      def cancel_expired_wait(test_run)
+      def cancel_expired_wait(test_run, synchronous:)
         expired_before = Time.now - WAIT_EXPIRY_BUFFER_SECONDS
         return false unless test_run.wait_timeout.present? && to_time(test_run.wait_timeout) < expired_before
         return false unless test_runs_repo.cancel_expired_wait(test_run.id, expired_before:)
@@ -88,6 +119,7 @@ module Inferno
         Jobs.perform(
           ResumeTestRun,
           test_run.id,
+          force_synchronous: synchronous,
           tags: [
             'source:wait_expired',
             "session:#{test_run.test_session_id}",
@@ -110,7 +142,7 @@ module Inferno
         # The run's time is checked again before it is ended, in case a job
         # started it while Redis was being checked.
         idle_before = Time.now - GRACE_PERIOD_SECONDS
-        return false if job_queued?(test_run.id) || job_in_progress?(test_run.id)
+        return false if job_exists?(test_run.id)
         return false unless TestRunner.end_unfinished_run(test_run.id, idle_before:)
 
         logger.error(
@@ -120,10 +152,23 @@ module Inferno
         true
       end
 
+      # A job moves from a queue to a worker when it starts. The workers are
+      # checked first because that is cheap, and checked again after the queues
+      # in case the job started while the queues were being read.
+      def job_exists?(test_run_id)
+        job_in_progress?(test_run_id) || job_queued?(test_run_id) || job_in_progress?(test_run_id)
+      end
+
       def job_queued?(test_run_id)
-        Sidekiq::Queue.all.any? do |queue|
-          queue.any? { |job| test_run_job?(job, test_run_id) }
-        end
+        return true if self.class.recently_queued?(test_run_id)
+
+        queued_test_run_ids =
+          Sidekiq::Queue.all.each_with_object(Set.new) do |queue, ids|
+            queue.each { |job| ids << job.args.first if JOB_CLASSES.include?(job.klass) }
+          end
+        self.class.remember_queued(queued_test_run_ids)
+
+        queued_test_run_ids.include?(test_run_id)
       end
 
       def job_in_progress?(test_run_id)

@@ -49,7 +49,7 @@ RSpec.describe Inferno::Jobs::TestRunFailureHandling do
 
       context 'when the run is already running' do
         it 'ends the run with an error result instead of running it again, since its job was requeued' do
-          test_runs_repo.mark_as_running(test_run.id)
+          test_runs_repo.update(test_run.id, status: 'running')
 
           expect(job.perform(test_run.id)).to eq([])
           expect(started_runs).to be_empty
@@ -149,7 +149,7 @@ RSpec.describe Inferno::Jobs::TestRunFailureHandling do
 
     context 'when Sidekiq stops the job for a worker shutdown' do
       it 'leaves the run unchanged, so that the requeued job can end it' do
-        test_runs_repo.mark_as_running(test_run.id)
+        test_runs_repo.update(test_run.id, status: 'running')
 
         expect { run_job_raising(Sidekiq::Shutdown) }.to raise_error(Sidekiq::Shutdown)
         expect(status).to eq('running')
@@ -158,7 +158,7 @@ RSpec.describe Inferno::Jobs::TestRunFailureHandling do
 
     context 'when the error was caused by a worker shutdown' do
       it 'leaves the run unchanged and re-raises the error' do
-        test_runs_repo.mark_as_running(test_run.id)
+        test_runs_repo.update(test_run.id, status: 'running')
         wrapped = begin
           begin
             raise Sidekiq::Shutdown

@@ -8,18 +8,14 @@ module Inferno
                     results_repo: 'inferno.repositories.results'
                   ]
 
+          # How many times to try marking the run as cancelling when its status
+          # changes while it is being cancelled.
+          MAX_CANCEL_ATTEMPTS = 3
+
           def handle(req, res)
-            test_run = test_runs_repo.find(req.params[:id])
+            test_run = mark_as_cancelling(req.params[:id])
 
-            if test_run.nil? || ['done', 'cancelling'].include?(test_run.status)
-              # If it doesn't exist, already finished, or currently being cancelled
-              halt 204
-            end
-
-            test_run_is_waiting = (test_run.status == 'waiting')
-            test_runs_repo.mark_as_cancelling(req.params[:id])
-
-            if test_run_is_waiting
+            if test_run&.status == 'waiting'
               waiting_result = results_repo.find_waiting_result(test_run_id: test_run.id)
               results_repo.update_result(waiting_result.id, 'cancel', 'Test cancelled by user')
               Jobs.perform(
@@ -38,6 +34,24 @@ module Inferno
           rescue StandardError => e
             Application['logger'].error(e.full_message)
             halt 500, { errors: e.message }.to_json
+          end
+
+          # The status is only changed if it is still the one that was read, so
+          # that a run that finished in the meantime is not set back to
+          # cancelling, and a waiting run that was resumed or cancelled in the
+          # meantime does not get a second job.
+          #
+          # @return [Inferno::Entities::TestRun, nil] the run as it was before it
+          #   was marked as cancelling, or nil if it does not exist, already
+          #   finished, or is already being cancelled
+          def mark_as_cancelling(test_run_id)
+            MAX_CANCEL_ATTEMPTS.times do
+              test_run = test_runs_repo.find(test_run_id)
+              return nil if test_run.nil? || ['done', 'cancelling'].include?(test_run.status)
+              return test_run if test_runs_repo.mark_as_cancelling(test_run.id, test_run.status)
+            end
+
+            halt 409, { error: 'The test run changed while it was being cancelled. Please try again.' }.to_json
           end
         end
       end

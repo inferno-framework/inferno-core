@@ -145,15 +145,14 @@ module Inferno
       end
 
       # @param test_run_id [String]
-      # @return [Set<String>] the ids of the tests, groups and suites that have
-      #   a result in the test run
-      def runnable_ids_with_results(test_run_id:)
+      # @return [Array<Inferno::Entities::Result>] the results in the test run,
+      #   oldest first
+      def results_in_test_run(test_run_id:)
         self.class::Model
           .where(test_run_id:)
-          .select_map([:test_id, :test_group_id, :test_suite_id])
-          .flatten
-          .compact
-          .to_set
+          .order(:updated_at)
+          .all
+          .map! { |result| build_entity(result.to_hash) }
       end
 
       def update_result(result_id, result, result_message = nil)

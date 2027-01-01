@@ -55,15 +55,13 @@ module Inferno
           end
 
           # A run that will never finish, or whose wait has expired, is ended
-          # first, so that it does not block the session.
+          # first, so that it does not block the session. A run whose wait has
+          # expired is cancelled here rather than by a job, so that the new run
+          # can start straight away.
           def active_test_run_for_session?(test_session_id)
-            return false unless test_runs_repo.active_test_run_for_session?(test_session_id)
-
-            test_runs_repo.unfinished_test_runs_for_session(test_session_id).each do |test_run|
-              Jobs::TestRunMonitor.check(test_run)
-            end
-
-            test_runs_repo.active_test_run_for_session?(test_session_id)
+            test_runs_repo.unfinished_test_runs_for_session(test_session_id)
+              .map { |test_run| Jobs::TestRunMonitor.check(test_run, synchronous: true) }
+              .any? { |test_run| test_run.status != 'done' }
           end
 
           def create_params(params)

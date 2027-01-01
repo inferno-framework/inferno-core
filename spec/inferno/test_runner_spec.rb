@@ -357,6 +357,20 @@ RSpec.describe Inferno::TestRunner do
     end
   end
 
+  describe '#start' do
+    let(:test_run) do
+      repo_create(:test_run, runnable: { test_group_id: 'demo-easily_cancelled_test' },
+                             test_session_id: test_session.id, status: 'queued')
+    end
+
+    it 'does not run a run whose status changed after it was read' do
+      Inferno::Repositories::TestRuns.new.mark_as_done(test_run.id)
+
+      expect(runner.start).to eq([])
+      expect(Inferno::Repositories::Results::Model.where(test_run_id: test_run.id).count).to eq(0)
+    end
+  end
+
   describe '.end_unfinished_run' do
     let(:suite) { Inferno::Repositories::TestSuites.new.find('demo') }
     let(:test_runs_repo) { Inferno::Repositories::TestRuns.new }
@@ -449,6 +463,51 @@ RSpec.describe Inferno::TestRunner do
         described_class.end_unfinished_run(test_run.id)
 
         expect(current_result(examples_group).result).to eq('error')
+      end
+    end
+
+    context 'when a resumed run stopped before its waiting group finished' do
+      let(:cancel_group) { group('demo-easily_cancelled_test') }
+      let(:test_run) { run_of(cancel_group, status: 'queued') }
+
+      it 'replaces the waiting results saved before the run was resumed' do
+        first, second, = cancel_group.tests
+        record(test_run, first)
+        record(test_run, second, 'wait')
+        record(test_run, cancel_group, 'wait')
+
+        described_class.end_unfinished_run(test_run.id)
+
+        results = results_in(test_run)
+        expect(results[second.id].values).to include(result: 'error',
+                                                     result_message: described_class::UNFINISHED_TEST_MESSAGE)
+        expect(results[cancel_group.id].result).to eq('error')
+        expect(current_result(cancel_group).result).to eq('error')
+      end
+    end
+
+    context "when a run stopped after a group's tests finished, but before the group's result was saved" do
+      let(:cancel_group) { group('demo-easily_cancelled_test') }
+      let(:test_run) { run_of(cancel_group) }
+
+      it "works out the group's result from its tests" do
+        cancel_group.tests.each { |test| record(test_run, test) }
+
+        described_class.end_unfinished_run(test_run.id)
+
+        expect(results_in(test_run)[cancel_group.id].result).to eq('pass')
+      end
+    end
+
+    context 'when the run\'s runnable no longer exists' do
+      let(:test_run) { run_of(group('demo-easily_cancelled_test')) }
+
+      it 'marks the run as done without recording results' do
+        Inferno::Repositories::TestRuns::Model.where(id: test_run.id).update(test_group_id: 'removed-group')
+
+        expect(described_class.end_unfinished_run(test_run.id)).to be(true)
+        expect(test_runs_repo.status_for_test_run(test_run.id)).to eq('done')
+        expect(results_in(test_run)).to be_empty
       end
     end
 

@@ -69,8 +69,20 @@ module Inferno
         self.class::Model.where(id:).get(:status)
       end
 
-      def mark_as_running(test_run_id)
-        update(test_run_id, status: 'running')
+      # Starts a run that a job is about to execute, as long as its status is
+      # still the one the job read. A cancelling run stays cancelling, so that
+      # its remaining tests are cancelled.
+      #
+      # @param test_run_id [String]
+      # @param status [String] the run's status when the job read it
+      # @return [Boolean] whether the run was started
+      def start_run(test_run_id, status)
+        new_status = status == 'cancelling' ? 'cancelling' : 'running'
+
+        self.class::Model
+          .where(id: test_run_id, status:)
+          .update(status: new_status, updated_at: Time.now)
+          .positive?
       end
 
       def mark_as_done(test_run_id)
@@ -145,17 +157,27 @@ module Inferno
         )
       end
 
+      # Only one request can resume a waiting run, so that a run is not resumed
+      # by more than one job.
+      #
+      # @param test_run_id [String]
+      # @return [Boolean] whether the run was waiting, and is now queued
       def mark_as_no_longer_waiting(test_run_id)
-        update(
-          test_run_id,
-          status: 'queued',
-          identifier: nil,
-          wait_timeout: nil
-        )
+        self.class::Model
+          .where(id: test_run_id, status: 'waiting')
+          .update(status: 'queued', identifier: nil, wait_timeout: nil, updated_at: Time.now)
+          .positive?
       end
 
-      def mark_as_cancelling(test_run_id)
-        update(test_run_id, status: 'cancelling')
+      # @param test_run_id [String]
+      # @param status [String] the run is only marked as cancelling if its
+      #   status is still this one
+      # @return [Boolean] whether the run was marked as cancelling
+      def mark_as_cancelling(test_run_id, status)
+        self.class::Model
+          .where(id: test_run_id, status:)
+          .update(status: 'cancelling', updated_at: Time.now)
+          .positive?
       end
 
       class Model < Sequel::Model(db)
@@ -181,13 +203,6 @@ module Inferno
           self.updated_at ||= time
           super
         end
-      end
-
-      def active_test_run_for_session?(test_session_id)
-        self.class::Model
-          .where(test_session_id:)
-          .exclude(status: 'done')
-          .count.positive?
       end
     end
   end

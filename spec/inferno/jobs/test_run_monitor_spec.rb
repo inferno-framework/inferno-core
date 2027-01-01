@@ -61,6 +61,34 @@ RSpec.describe Inferno::Jobs::TestRunMonitor do
       end
     end
 
+    context 'when the queues were read recently' do
+      let(:other_run) { repo_create(:test_run, status: 'queued') }
+      let(:queued_jobs) { [job(test_run.id), job(other_run.id)] }
+
+      def make_stale(run)
+        Inferno::Repositories::TestRuns::Model.where(id: run.id).update(updated_at: Time.now - 120)
+        test_runs_repo.find(run.id)
+      end
+
+      it 'does not read them again for a run that was found in them' do
+        monitor.check(set_run(status: 'queued', updated_ago: 120))
+        described_class.new.tap { |other| allow(other).to receive(:async_jobs?).and_return(true) }
+          .check(make_stale(other_run))
+
+        expect(Sidekiq::Queue).to have_received(:all).once
+      end
+
+      it 'reads them again for a run that was not found in them' do
+        queued_jobs.pop
+        monitor.check(set_run(status: 'queued', updated_ago: 120))
+        unqueued_run = described_class.new.tap { |other| allow(other).to receive(:async_jobs?).and_return(true) }
+          .check(make_stale(other_run))
+
+        expect(Sidekiq::Queue).to have_received(:all).twice
+        expect(unqueued_run.status).to eq('done')
+      end
+    end
+
     context 'when a worker is executing its job' do
       let(:jobs_in_progress) { [job(test_run.id, 'Inferno::Jobs::ResumeTestRun')] }
 
@@ -148,8 +176,21 @@ RSpec.describe Inferno::Jobs::TestRunMonitor do
 
         expect(monitor.check(run).status).to eq('cancelling')
         expect(Inferno::Jobs).to have_received(:perform)
-          .with(Inferno::Jobs::ResumeTestRun, test_run.id, tags: include('source:wait_expired'))
+          .with(Inferno::Jobs::ResumeTestRun, test_run.id, force_synchronous: false,
+                                                           tags: include('source:wait_expired'))
         expect(Inferno::Repositories::Results::Model.where(test_run_id: test_run.id).get(:result)).to eq('cancel')
+      end
+    end
+
+    context 'when its wait expired more than the buffer ago and it is checked synchronously' do
+      it 'cancels it before returning' do
+        run = set_run(status: 'waiting', updated_ago: 400, identifier: 'abc',
+                      wait_timeout: Time.now - described_class::WAIT_EXPIRY_BUFFER_SECONDS - 5)
+
+        monitor.check(run, synchronous: true)
+
+        expect(Inferno::Jobs).to have_received(:perform)
+          .with(Inferno::Jobs::ResumeTestRun, test_run.id, force_synchronous: true, tags: anything)
       end
     end
 

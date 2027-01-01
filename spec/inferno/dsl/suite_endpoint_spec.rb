@@ -226,6 +226,21 @@ RSpec.describe Inferno::DSL::SuiteEndpoint, :request do
     end
   end
 
+  describe 'when another request resumed the test run after this one found it waiting' do
+    it 'does not resume it again' do
+      allow(Inferno::Jobs).to receive(:perform)
+      allow_any_instance_of(Inferno::Repositories::TestRuns)
+        .to receive(:find_latest_waiting_by_identifier).and_wrap_original do |original, *args|
+          original.call(*args).tap { |run| Inferno::Repositories::TestRuns.new.mark_as_no_longer_waiting(run.id) }
+        end
+
+      post '/custom/infra_test/resume_test'
+
+      expect(last_response.status).to eq(200)
+      expect(Inferno::Jobs).to_not have_received(:perform)
+    end
+  end
+
   describe 'when persisting the incoming request fails' do
     it 'logs the error instead of raising' do
       allow(Inferno::Application[:logger]).to receive(:error)

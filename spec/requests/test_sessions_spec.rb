@@ -307,6 +307,27 @@ RSpec.describe '/test_sessions' do
       expect(parsed_body['id']).to eq(last_test_run.id)
       expect(parsed_body['status']).to eq('done')
     end
+
+    it 'ends and renders the most recent run when its runnable no longer exists' do
+      Inferno::Jobs::TestRunMonitor.reset_checks
+      allow(Inferno::Jobs::TestRunMonitor).to receive(:new).and_wrap_original do |original|
+        original.call.tap { |monitor| allow(monitor).to receive(:async_jobs?).and_return(true) }
+      end
+      allow(Sidekiq::Queue).to receive(:all).and_return([])
+      allow(Sidekiq::WorkSet).to receive(:new).and_return([])
+      last_test_run = repo_create(:test_run, test_session_id: test_session.id, status: 'running')
+      Inferno::Repositories::TestRuns::Model
+        .where(id: last_test_run.id)
+        .update(test_suite_id: 'removed-suite',
+                updated_at: Time.now - Inferno::Jobs::TestRunMonitor::GRACE_PERIOD_SECONDS - 10)
+
+      get router.path(:api_test_sessions_last_test_run, id: test_session.id)
+
+      expect(last_response.status).to eq(200)
+      expect(parsed_body['id']).to eq(last_test_run.id)
+      expect(parsed_body['status']).to eq('done')
+      expect(parsed_body['test_count']).to eq(0)
+    end
   end
 
   describe '/:id/session_data/apply_preset' do

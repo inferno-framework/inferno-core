@@ -97,7 +97,11 @@ module Inferno
 
         halt 500, no_test_run_message(test_run_identifier, request.url) if test_run.nil?
 
-        test_runs_repo.mark_as_no_longer_waiting(test_run.id)
+        # Another request, such as a second click on the same link, may have
+        # resumed the run since it was found. It is not resumed again.
+        unless test_runs_repo.mark_as_no_longer_waiting(test_run.id)
+          res.redirect_to "#{Application['base_url']}/test_sessions/#{test_run.test_session_id}"
+        end
 
         waiting_result = find_waiting_result(test_run)
         test = find_test(waiting_result)

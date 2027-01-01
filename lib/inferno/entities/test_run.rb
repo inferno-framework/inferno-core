@@ -68,8 +68,10 @@ module Inferno
         super.merge(test_session:).compact
       end
 
+      # A run whose runnable no longer exists, for example after a test kit was
+      # upgraded, has no tests.
       def test_count(selected_suite_options = [])
-        @test_count ||= runnable.test_count(selected_suite_options)
+        @test_count ||= runnable&.test_count(selected_suite_options) || 0
       end
     end
   end

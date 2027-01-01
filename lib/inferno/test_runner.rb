@@ -14,12 +14,15 @@ module Inferno
       'This test did not finish because Inferno stopped unexpectedly. Please run the tests again.'.freeze
 
     # Ends a run that nothing is going to finish, such as one whose job failed
-    # or was lost, so that its session can start another run. Each test and
-    # group in the run that has no result in it is given an error result, so
-    # that the tester can see which tests did not finish: otherwise the UI
-    # would show those tests' results from earlier runs. The results of the
-    # groups above the run's runnable are then updated. A run that is done or
-    # waiting is left alone.
+    # or was lost, so that its session can start another run. Each test in the
+    # run that has no result in it, or is still waiting, is given an error
+    # result, so that the tester can see which tests did not finish: otherwise
+    # the UI would show those tests' results from earlier runs. Each group's
+    # result is then worked out again from its children's, replacing any result
+    # saved before the run stopped, such as 'wait'. The results of the groups
+    # above the run's runnable are then updated. A run that is done or waiting
+    # is left alone. A run whose runnable no longer exists, for example after a
+    # test kit was upgraded, is marked as done without recording any results.
     #
     # @param test_run_id [String]
     # @param idle_before [Time, nil] if given, the run is only ended when it has
@@ -66,7 +69,10 @@ module Inferno
     end
 
     def start
-      test_runs_repo.mark_as_running(test_run.id) unless test_run.status == 'cancelling'
+      # The run is only started if its status has not changed since it was
+      # read, so that a run that was ended or cancelled in the meantime, for
+      # example by TestRunMonitor, is not run.
+      return [] unless test_runs_repo.start_run(test_run.id, test_run.status)
 
       run(test_run.runnable)
 
@@ -77,23 +83,56 @@ module Inferno
 
     # @private
     def record_unfinished_results
-      runnable_ids_with_results = results_repo.runnable_ids_with_results(test_run_id: test_run.id)
+      if test_run.runnable.nil?
+        Application['logger'].error("Test run #{test_run.id} ended without results: its runnable no longer exists")
+        return
+      end
 
-      record_unfinished_result(test_run.runnable, runnable_ids_with_results)
+      results_by_runnable_id = results_repo.results_in_test_run(test_run_id: test_run.id)
+        .index_by { |result| result.runnable&.id }
+
+      record_unfinished_result(test_run.runnable, results_by_runnable_id)
       update_parent_result(test_run.runnable.parent)
     end
 
-    def record_unfinished_result(runnable, runnable_ids_with_results)
-      unless runnable < Entities::Test
-        runnable.children(test_session.suite_options).each do |child|
-          record_unfinished_result(child, runnable_ids_with_results)
-        end
+    # @return [Inferno::Entities::Result] the runnable's result in the run
+    def record_unfinished_result(runnable, results_by_runnable_id)
+      existing_result = results_by_runnable_id[runnable.id]
+
+      if runnable < Entities::Test
+        record_unfinished_test_result(runnable, existing_result)
+      else
+        record_unfinished_group_result(runnable, existing_result, results_by_runnable_id)
       end
+    end
 
-      return if runnable_ids_with_results.include?(runnable.database_id)
+    def record_unfinished_test_result(test, existing_result)
+      return persist_result(test.reference_hash.merge(result: 'error', result_message: UNFINISHED_TEST_MESSAGE)) if
+        existing_result.nil?
+      return existing_result unless existing_result.waiting?
 
-      result_message = UNFINISHED_TEST_MESSAGE if runnable < Entities::Test
-      persist_result(runnable.reference_hash.merge(result: 'error', result_message:))
+      replace_result(existing_result, 'error', UNFINISHED_TEST_MESSAGE)
+    end
+
+    def record_unfinished_group_result(group, existing_result, results_by_runnable_id)
+      children = group.children(test_session.suite_options)
+      return existing_result || persist_result(group.reference_hash.merge(result: 'omit')) if children.empty?
+
+      group_instance = group.new
+      group_instance.results << children.map { |child| record_unfinished_result(child, results_by_runnable_id) }
+      result = evaluate_runnable_result(group, group_instance) || roll_up_result(group_instance.results)
+
+      return persist_result(group.reference_hash.merge(result:)) if existing_result.nil?
+      return existing_result if existing_result.result == result
+
+      replace_result(existing_result, result)
+    end
+
+    def replace_result(existing_result, result, result_message = nil)
+      results_repo.update_result(existing_result.id, result, result_message)
+      existing_result.result = result
+      existing_result.result_message = result_message
+      existing_result
     end
 
     def run(runnable, scratch = {})

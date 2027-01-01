@@ -380,13 +380,13 @@ describe('TestSession additional coverage', () => {
     });
   });
 
-  it('shows an error snackbar when polling fails', async () => {
+  it('shows an error snackbar telling the tester to refresh when polling fails', async () => {
     vi.spyOn(TestRunsApi, 'getTestRunWithResults').mockRejectedValue(new Error('Poll error'));
 
     await renderTestSession({ initialTestRun: runningTestRun });
 
     await waitFor(() => {
-      expect(screen.getByText(/Error while getting test run/)).toBeInTheDocument();
+      expect(screen.getByText(/Refresh the page to see its current status/)).toBeInTheDocument();
     });
   });
 

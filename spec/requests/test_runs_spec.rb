@@ -130,6 +130,33 @@ RSpec.describe '/test_runs' do
       end
     end
 
+    context 'with a waiting test run whose wait has expired' do
+      let(:test_run) do
+        repo_create(:test_run, runnable: { test_group_id: }, status: 'waiting', identifier: 'abc',
+                               wait_timeout: Time.now - Inferno::Jobs::TestRunMonitor::WAIT_EXPIRY_BUFFER_SECONDS - 5)
+      end
+
+      before do
+        repo_create(:result, test_run_id: test_run.id, test_id: test_suite.groups.first.tests.first.id,
+                             test_suite_id: nil, test_group_id: nil, result: 'wait')
+      end
+
+      it 'cancels that run before starting the new one, rather than leaving it to a job' do
+        allow(Inferno::Jobs).to receive(:perform).and_call_original
+        inputs = [
+          { name: 'input1', value: 'value1', type: 'text' },
+          { name: 'input2', value: 'value2', type: 'textarea' }
+        ]
+
+        post_json create_path, test_run_definition.merge(inputs:)
+
+        expect(last_response.status).to eq(200)
+        expect(Inferno::Jobs).to have_received(:perform)
+          .with(Inferno::Jobs::ResumeTestRun, test_run.id, force_synchronous: true, tags: anything)
+        expect(Inferno::Repositories::TestRuns.new.status_for_test_run(test_run.id)).to eq('done')
+      end
+    end
+
     context 'with a runnable that is marked as not user runnable' do
       let(:run_as_group_group_test_run_definition) do
         {
@@ -232,6 +259,15 @@ RSpec.describe '/test_runs' do
       delete router.path(:api_test_runs_destroy, id: test_run.id)
 
       expect(Inferno::Jobs).to_not have_received(:perform)
+    end
+
+    it 'leaves a test run that is done' do
+      Inferno::Repositories::TestRuns.new.mark_as_done(test_run.id)
+
+      delete router.path(:api_test_runs_destroy, id: test_run.id)
+
+      expect(last_response.status).to eq(204)
+      expect(Inferno::Repositories::TestRuns.new.status_for_test_run(test_run.id)).to eq('done')
     end
 
     context 'when the test run is waiting' do
