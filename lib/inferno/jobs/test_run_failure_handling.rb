@@ -12,10 +12,14 @@ module Inferno
     #
     # Sidekiq stops the jobs still running at a worker shutdown by raising
     # Sidekiq::Shutdown in them, and puts the jobs back in the queue. Those runs
-    # are not ended when the error is raised, including when code in the test
-    # (such as an HTTP client) has wrapped Sidekiq::Shutdown in an error of its
-    # own. Instead, when the requeued job starts, it finds the run already
-    # running and ends it rather than running it again (see #start_test_run).
+    # are not ended when the error is raised, including when Inferno code
+    # outside a test has wrapped Sidekiq::Shutdown in an error of its own.
+    # Instead, when the requeued job starts, it finds the run already running
+    # and ends it rather than running it again (see #start_test_run). If code
+    # in a test (such as an HTTP client) wraps Sidekiq::Shutdown in a
+    # StandardError, the test is given an error result like any other error,
+    # and the run continues until the worker exits. The requeued job then ends
+    # the run as above.
     #
     # Runs whose worker was killed, or whose job was lost, are ended by
     # TestRunMonitor.

@@ -160,6 +160,14 @@ module Inferno
       # checked first because that is cheap, and checked again after the queues
       # in case the job started while the queues were being read.
       #
+      # A worker only publishes the jobs it took up to 10 seconds later, so a
+      # queued run's job that starts after its queue was read can still be
+      # missed. The run is then only kept if the job's TestRunner#claim_run
+      # commits before the run is ended, a few milliseconds after the job
+      # starts. Otherwise the run is ended, and the job finds it done and
+      # returns without running it. This needs a run queued for longer than
+      # GRACE_PERIOD_SECONDS and a check in those few milliseconds.
+      #
       # For a run that is executing, the workers' lists are the only protection
       # against ending it. Each worker rewrites its list every 10 seconds, and
       # the list expires after 60, so an executing job is only missed after its
