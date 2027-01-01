@@ -71,7 +71,7 @@ module Inferno
       # is waiting for can still resume it.
       def end_interrupted_test_run(test_run)
         ended = Inferno::TestRunner.end_unfinished_run(test_run.id)
-        logger.warn(
+        inferno_logger.warn(
           "Test run #{test_run.id} was not started again by a requeued #{self.class.name.demodulize} job: " \
           "its status was '#{test_run.status}'#{', so it was ended' if ended}"
         )
@@ -94,7 +94,11 @@ module Inferno
         begin
           attempts += 1
           ended = Inferno::TestRunner.end_unfinished_run(test_run_id)
-          logger.error("Test run #{test_run_id} ended because its job raised #{error.class}: #{error.message}") if ended
+          if ended
+            inferno_logger.error(
+              "Test run #{test_run_id} ended because its job raised #{error.class}: #{error.message}"
+            )
+          end
         rescue Sequel::DatabaseError => e
           if attempts < END_RUN_ATTEMPTS
             sleep END_RUN_RETRY_DELAY_SECONDS
@@ -107,13 +111,13 @@ module Inferno
       end
 
       def log_unable_to_end(test_run_id, error, attempts)
-        logger.error(
+        inferno_logger.error(
           "Unable to end test run #{test_run_id} after its job failed " \
           "(#{attempts} #{attempts == 1 ? 'attempt' : 'attempts'}): #{error.class}: #{error.message}"
         )
       end
 
-      def logger
+      def inferno_logger
         Inferno::Application['logger']
       end
     end

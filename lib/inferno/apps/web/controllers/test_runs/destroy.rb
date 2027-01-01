@@ -15,25 +15,31 @@ module Inferno
           def handle(req, res)
             test_run = mark_as_cancelling(req.params[:id])
 
-            if test_run&.status == 'waiting'
-              waiting_result = results_repo.find_waiting_result(test_run_id: test_run.id)
-              results_repo.update_result(waiting_result.id, 'cancel', 'Test cancelled by user')
-              Jobs.perform(
-                Jobs::ResumeTestRun,
-                test_run.id,
-                tags: [
-                  'source:delete',
-                  "session:#{test_run.test_session_id}",
-                  "run:#{test_run.test_suite_id || test_run.test_group_id || test_run.test_id}",
-                  "test:#{waiting_result.test_id}"
-                ]
-              )
-            end
+            resume_cancelled_run(test_run) if test_run&.status == 'waiting'
 
             res.status = 204
           rescue StandardError => e
             Application['logger'].error(e.full_message)
             halt 500, { errors: e.message }.to_json
+          end
+
+          # A request to a suite endpoint may have already given the waiting
+          # test its result, and not yet resumed the run. It can no longer
+          # resume a cancelling run, so the run is still resumed here, and the
+          # test keeps the result the endpoint gave it.
+          def resume_cancelled_run(test_run)
+            waiting_result = results_repo.find_waiting_result(test_run_id: test_run.id)
+            results_repo.update_result(waiting_result.id, 'cancel', 'Test cancelled by user') if waiting_result
+            Jobs.perform(
+              Jobs::ResumeTestRun,
+              test_run.id,
+              tags: [
+                'source:delete',
+                "session:#{test_run.test_session_id}",
+                "run:#{test_run.test_suite_id || test_run.test_group_id || test_run.test_id}",
+                ("test:#{waiting_result.test_id}" if waiting_result)
+              ].compact
+            )
           end
 
           # The status is only changed if it is still the one that was read, so

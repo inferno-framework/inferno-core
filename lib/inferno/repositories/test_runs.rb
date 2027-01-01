@@ -85,6 +85,16 @@ module Inferno
           .positive?
       end
 
+      # @deprecated Use {#start_run}, which only starts a run whose status has
+      #   not changed since it was read
+      def mark_as_running(test_run_id)
+        Application['logger'].warn(
+          'TestRuns#mark_as_running is deprecated and will be removed in an upcoming release. ' \
+          'Use TestRuns#start_run instead.'
+        )
+        update(test_run_id, status: 'running')
+      end
+
       def mark_as_done(test_run_id)
         update(test_run_id, status: 'done')
       end
@@ -138,6 +148,19 @@ module Inferno
         end
       end
 
+      # @deprecated Use {#unfinished_test_runs_for_session}, and
+      #   Jobs::TestRunMonitor.check to end runs that will never finish
+      def active_test_run_for_session?(test_session_id)
+        Application['logger'].warn(
+          'TestRuns#active_test_run_for_session? is deprecated and will be removed in an upcoming release. ' \
+          'Use TestRuns#unfinished_test_runs_for_session instead.'
+        )
+        self.class::Model
+          .where(test_session_id:)
+          .exclude(status: 'done')
+          .count.positive?
+      end
+
       # @param test_session_id [String]
       # @return [Array<Inferno::Entities::TestRun>] the session's runs that are not done
       def unfinished_test_runs_for_session(test_session_id)
@@ -170,10 +193,21 @@ module Inferno
       end
 
       # @param test_run_id [String]
-      # @param status [String] the run is only marked as cancelling if its
-      #   status is still this one
-      # @return [Boolean] whether the run was marked as cancelling
-      def mark_as_cancelling(test_run_id, status)
+      # @param status [String, nil] the run is only marked as cancelling if its
+      #   status is still this one. Passing no status is deprecated: the run is
+      #   then marked as cancelling whatever its status, and the updated record
+      #   is returned.
+      # @return [Boolean, Sequel::Model] whether the run was marked as
+      #   cancelling, or the updated record when no status is given
+      def mark_as_cancelling(test_run_id, status = nil)
+        if status.nil?
+          Application['logger'].warn(
+            'Calling TestRuns#mark_as_cancelling without a status is deprecated and will be removed in an ' \
+            "upcoming release. Pass the run's status as it was read."
+          )
+          return update(test_run_id, status: 'cancelling')
+        end
+
         self.class::Model
           .where(id: test_run_id, status:)
           .update(status: 'cancelling', updated_at: Time.now)

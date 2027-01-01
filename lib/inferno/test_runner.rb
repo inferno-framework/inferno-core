@@ -69,16 +69,34 @@ module Inferno
     end
 
     def start
-      # The run is only started if its status has not changed since it was
-      # read, so that a run that was ended or cancelled in the meantime, for
-      # example by TestRunMonitor, is not run.
-      return [] unless test_runs_repo.start_run(test_run.id, test_run.status)
+      return [] unless claim_run
 
       run(test_run.runnable)
 
       test_runs_repo.mark_as_done(test_run.id) unless run_results.values.any?(&:waiting?)
 
       run_results.values
+    end
+
+    # The run is only started if its status has not changed since it was read,
+    # so that a run that was ended in the meantime, for example by
+    # TestRunMonitor, is not run. A run that was cancelled while it was queued
+    # is still started, so that its tests are given cancel results: nothing
+    # else is going to finish it. Only a job executing the run, or
+    # TestRunMonitor ending it, changes a cancelling run, so one more attempt
+    # is enough.
+    #
+    # A run cancelled while queued cannot be told apart from one that another
+    # job started and that was then cancelled, so two jobs for the same run
+    # could both execute it. Nothing queues a run's job twice, so this does
+    # not happen.
+    #
+    # @return [Boolean] whether the run was started
+    def claim_run
+      return true if test_runs_repo.start_run(test_run.id, test_run.status)
+
+      test_runs_repo.status_for_test_run(test_run.id) == 'cancelling' &&
+        test_runs_repo.start_run(test_run.id, 'cancelling')
     end
 
     # @private

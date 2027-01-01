@@ -228,6 +228,45 @@ RSpec.describe Inferno::Repositories::TestRuns do
       expect(repo.mark_as_cancelling(test_run.id, 'running')).to be(false)
       expect(repo.status_for_test_run(test_run.id)).to eq('done')
     end
+
+    context 'without a status' do
+      before { allow(Inferno::Application['logger']).to receive(:warn) }
+
+      it 'marks the run as cancelling whatever its status, and warns that this is deprecated' do
+        repo.mark_as_done(test_run.id)
+
+        repo.mark_as_cancelling(test_run.id)
+
+        expect(repo.status_for_test_run(test_run.id)).to eq('cancelling')
+        expect(Inferno::Application['logger']).to have_received(:warn).with(/deprecated/)
+      end
+    end
+  end
+
+  describe '#mark_as_running' do
+    before { allow(Inferno::Application['logger']).to receive(:warn) }
+
+    it 'marks the run as running, and warns that it is deprecated' do
+      repo.mark_as_running(test_run.id)
+
+      expect(repo.status_for_test_run(test_run.id)).to eq('running')
+      expect(Inferno::Application['logger']).to have_received(:warn).with(/deprecated/)
+    end
+  end
+
+  describe '#active_test_run_for_session?' do
+    before { allow(Inferno::Application['logger']).to receive(:warn) }
+
+    it 'is true when the session has a run that is not done, and warns that it is deprecated' do
+      expect(repo.active_test_run_for_session?(test_session.id)).to be(true)
+      expect(Inferno::Application['logger']).to have_received(:warn).with(/deprecated/)
+    end
+
+    it 'is false when all of the session\'s runs are done' do
+      repo.mark_as_done(test_run.id)
+
+      expect(repo.active_test_run_for_session?(test_session.id)).to be(false)
+    end
   end
 
   describe '#unfinished_test_runs_for_session' do

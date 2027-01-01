@@ -369,6 +369,17 @@ RSpec.describe Inferno::TestRunner do
       expect(runner.start).to eq([])
       expect(Inferno::Repositories::Results::Model.where(test_run_id: test_run.id).count).to eq(0)
     end
+
+    it 'cancels a run that was cancelled after it was read' do
+      test_runs_repo = Inferno::Repositories::TestRuns.new
+      test_runs_repo.mark_as_cancelling(test_run.id, 'queued')
+
+      results = runner.start
+
+      expect(results).to_not be_empty
+      expect(results.map(&:result)).to all(eq('cancel'))
+      expect(test_runs_repo.status_for_test_run(test_run.id)).to eq('done')
+    end
   end
 
   describe '.end_unfinished_run' do

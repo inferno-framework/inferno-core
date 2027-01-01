@@ -24,7 +24,7 @@ RSpec.describe Inferno::Jobs::TestRunFailureHandling do
       let(:started_runs) { [] }
 
       before do
-        allow(job).to receive(:logger).and_return(logger)
+        allow(job).to receive(:inferno_logger).and_return(logger)
         # Real runners, which are also used to record the results of an ended
         # run, but whose runs are not started.
         allow(Inferno::TestRunner).to receive(:new).and_wrap_original do |original, **args|
@@ -117,7 +117,7 @@ RSpec.describe Inferno::Jobs::TestRunFailureHandling do
     end
 
     before do
-      allow(job).to receive(:logger).and_return(logger)
+      allow(job).to receive(:inferno_logger).and_return(logger)
       allow(job).to receive(:sleep)
     end
 
@@ -249,11 +249,15 @@ RSpec.describe Inferno::Jobs::TestRunFailureHandling do
     end
   end
 
-  describe '#logger' do
+  describe '#inferno_logger' do
     it "is the application's logger" do
       job = Class.new { include Inferno::Jobs::TestRunFailureHandling }.new
 
-      expect(job.send(:logger)).to be(Inferno::Application['logger'])
+      expect(job.send(:inferno_logger)).to be(Inferno::Application['logger'])
+    end
+
+    it "leaves the job's Sidekiq logger in place" do
+      expect(Inferno::Jobs::ExecuteTestRun.new.logger).to be(Sidekiq.logger)
     end
   end
 end

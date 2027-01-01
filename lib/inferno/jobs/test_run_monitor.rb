@@ -20,6 +20,10 @@ module Inferno
       # seconds, and keeps a killed worker's list for 60 seconds, so a job can
       # be absent from both the queue and the workers' lists for a few seconds
       # after it starts, and a killed worker's job remains listed for a minute.
+      #
+      # A run's time only changes when its status does, not while its tests
+      # execute, so a run that has executed for longer than this is checked
+      # every time, and only the workers' lists protect it (see #job_exists?).
       GRACE_PERIOD_SECONDS = 90
 
       # A run is checked for a job at most this often, since the UI checks its
@@ -155,6 +159,18 @@ module Inferno
       # A job moves from a queue to a worker when it starts. The workers are
       # checked first because that is cheap, and checked again after the queues
       # in case the job started while the queues were being read.
+      #
+      # For a run that is executing, the workers' lists are the only protection
+      # against ending it. Each worker rewrites its list every 10 seconds, and
+      # the list expires after 60, so an executing job is only missed after its
+      # worker has not published its list for a minute: for example when Redis
+      # was down for longer than that, or the worker was frozen, and the run is
+      # checked before the worker publishes its list again. The run is then
+      # ended while its job is still executing it. The job does not check for
+      # this, so it keeps executing the run's tests and saving their results,
+      # and a later wait in the run sets it back to waiting. If this turns out
+      # to happen in practice, jobs could update their run's time while they
+      # execute, and stop when they find their run ended.
       def job_exists?(test_run_id)
         job_in_progress?(test_run_id) || job_queued?(test_run_id) || job_in_progress?(test_run_id)
       end
