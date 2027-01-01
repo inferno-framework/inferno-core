@@ -89,6 +89,36 @@ RSpec.describe Inferno::Jobs::TestRunMonitor do
       end
     end
 
+    context 'when only a job of another kind with the same argument is queued' do
+      let(:queued_jobs) { [job(test_run.id, 'Inferno::Jobs::InvokeValidatorSession')] }
+
+      it 'ends it' do
+        run = set_run(status: 'queued', updated_ago: 120)
+
+        expect(monitor.check(run).status).to eq('done')
+      end
+    end
+
+    context 'when the run was updated after it was read' do
+      it 'leaves it, since a job may have started it' do
+        run = set_run(status: 'queued', updated_ago: 120)
+        Inferno::Repositories::TestRuns::Model.where(id: test_run.id).update(updated_at: Time.now)
+
+        expect(monitor.check(run)).to eq(run)
+        expect(test_runs_repo.status_for_test_run(test_run.id)).to eq('queued')
+        expect(logger).to_not have_received(:error)
+      end
+    end
+
+    context 'when its times are strings' do
+      it 'ends it' do
+        run = set_run(status: 'running', updated_ago: 120)
+        run.updated_at = run.updated_at.iso8601(6)
+
+        expect(monitor.check(run).status).to eq('done')
+      end
+    end
+
     context 'when a worker is executing its job' do
       let(:jobs_in_progress) { [job(test_run.id, 'Inferno::Jobs::ResumeTestRun')] }
 
@@ -191,6 +221,18 @@ RSpec.describe Inferno::Jobs::TestRunMonitor do
 
         expect(Inferno::Jobs).to have_received(:perform)
           .with(Inferno::Jobs::ResumeTestRun, test_run.id, force_synchronous: true, tags: anything)
+      end
+    end
+
+    context 'when its wait expired, but it was resumed after it was read' do
+      it 'leaves it and starts no job' do
+        run = set_run(status: 'waiting', updated_ago: 400, identifier: 'abc',
+                      wait_timeout: Time.now - described_class::WAIT_EXPIRY_BUFFER_SECONDS - 5)
+        test_runs_repo.mark_as_no_longer_waiting(test_run.id)
+
+        expect(monitor.check(run)).to eq(run)
+        expect(test_runs_repo.status_for_test_run(test_run.id)).to eq('queued')
+        expect(Inferno::Jobs).to_not have_received(:perform)
       end
     end
 

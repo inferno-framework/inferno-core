@@ -145,6 +145,13 @@ RSpec.describe Inferno::Repositories::TestRuns do
         .to eq('Test run automatically cancelled: timed out while waiting.')
     end
 
+    it 'cancels the run when it has no waiting test' do
+      Inferno::Repositories::Results::Model.where(id: waiting_result.id).delete
+
+      expect(repo.cancel_expired_wait(test_run.id, expired_before: Time.now + 301)).to be(true)
+      expect(repo.status_for_test_run(test_run.id)).to eq('cancelling')
+    end
+
     it 'leaves a run whose wait has not expired' do
       expect(repo.cancel_expired_wait(test_run.id, expired_before: Time.now)).to be(false)
       expect(repo.status_for_test_run(test_run.id)).to eq('waiting')

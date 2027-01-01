@@ -270,6 +270,42 @@ RSpec.describe '/test_runs' do
       expect(Inferno::Repositories::TestRuns.new.status_for_test_run(test_run.id)).to eq('done')
     end
 
+    context 'when the test run starts waiting while it is being cancelled' do
+      it 'cancels it from its new status' do
+        allow(Inferno::Jobs).to receive(:perform)
+        waiting_test_id = test_suite.groups.first.tests.first.id
+        attempts = 0
+        allow_any_instance_of(Inferno::Repositories::TestRuns)
+          .to receive(:mark_as_cancelling).and_wrap_original do |original, *args|
+            attempts += 1
+            if attempts == 1
+              Inferno::Repositories::TestRuns.new.mark_as_waiting(test_run.id, 'abc', 300)
+              repo_create(:result, test_run_id: test_run.id, test_id: waiting_test_id, test_suite_id: nil,
+                                   test_group_id: nil, result: 'wait')
+            end
+            original.call(*args)
+          end
+
+        delete router.path(:api_test_runs_destroy, id: test_run.id)
+
+        expect(last_response.status).to eq(204)
+        expect(attempts).to eq(2)
+        expect(Inferno::Repositories::TestRuns.new.status_for_test_run(test_run.id)).to eq('cancelling')
+        expect(Inferno::Jobs).to have_received(:perform).with(Inferno::Jobs::ResumeTestRun, test_run.id, tags: anything)
+      end
+    end
+
+    context 'when the test run keeps changing while it is being cancelled' do
+      it 'gives up and returns a 409 error' do
+        allow_any_instance_of(Inferno::Repositories::TestRuns).to receive(:mark_as_cancelling).and_return(false)
+
+        delete router.path(:api_test_runs_destroy, id: test_run.id)
+
+        expect(last_response.status).to eq(409)
+        expect(parsed_body['error']).to match(/changed while it was being cancelled/)
+      end
+    end
+
     context 'when the test run is waiting' do
       let(:test_run) do
         repo_create(:test_run, runnable: { test_group_id: }, status: 'waiting', wait_timeout: Time.now + 5.minutes)

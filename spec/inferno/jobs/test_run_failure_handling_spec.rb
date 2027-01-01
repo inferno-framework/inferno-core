@@ -179,6 +179,27 @@ RSpec.describe Inferno::Jobs::TestRunFailureHandling do
       end
     end
 
+    context 'when a worker shutdown is deeper in the chain of causes than is checked' do
+      it 'treats the error as a failure and ends the run' do
+        chained = Sidekiq::Shutdown.new
+        (described_class::MAX_CAUSE_DEPTH + 1).times do |depth|
+          chained =
+            begin
+              begin
+                raise chained
+              rescue StandardError, Sidekiq::Shutdown
+                raise StandardError, "wrapper #{depth}"
+              end
+            rescue StandardError => e
+              e
+            end
+        end
+
+        expect { run_job_raising(chained) }.to raise_error(chained)
+        expect(status).to eq('done')
+      end
+    end
+
     context 'when the job succeeds' do
       it 'does not change the run' do
         expect(job.end_test_run_on_failure(test_run.id) { [] }).to eq([])
@@ -214,6 +235,25 @@ RSpec.describe Inferno::Jobs::TestRunFailureHandling do
         expect(logger).to have_received(:error)
           .with(/Unable to end test run #{test_run.id}.*5 attempts.*could not connect/)
       end
+    end
+
+    context 'when ending the run raises an error that is not a database error' do
+      it 'does not retry, logs why, and re-raises the original error' do
+        allow(Inferno::TestRunner).to receive(:end_unfinished_run).and_raise(NoMethodError, 'undefined method')
+
+        expect { run_job_raising(StandardError.new('boom')) }.to raise_error(StandardError, 'boom')
+        expect(Inferno::TestRunner).to have_received(:end_unfinished_run).once
+        expect(logger).to have_received(:error)
+          .with(/Unable to end test run #{test_run.id}.*\(1 attempt\): NoMethodError: undefined method/)
+      end
+    end
+  end
+
+  describe '#logger' do
+    it "is the application's logger" do
+      job = Class.new { include Inferno::Jobs::TestRunFailureHandling }.new
+
+      expect(job.send(:logger)).to be(Inferno::Application['logger'])
     end
   end
 end

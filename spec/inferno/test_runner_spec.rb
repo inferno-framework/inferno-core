@@ -511,6 +511,36 @@ RSpec.describe Inferno::TestRunner do
       end
     end
 
+    context 'when the run is of a group with no tests' do
+      let(:empty_group) do
+        Inferno::Repositories::TestGroups.new.find('end_unfinished_run_empty_group') ||
+          Inferno::Repositories::TestGroups.new.insert(
+            Class.new(Inferno::Entities::TestGroup) { id 'end_unfinished_run_empty_group' }
+          )
+      end
+      let(:test_run) { run_of(empty_group) }
+
+      it 'gives the group an omit result, as running it does' do
+        described_class.end_unfinished_run(test_run.id)
+
+        expect(results_in(test_run)[empty_group.id].result).to eq('omit')
+      end
+    end
+
+    context 'when the run has a result for a test that no longer exists' do
+      let(:cancel_group) { group('demo-easily_cancelled_test') }
+      let(:test_run) { run_of(cancel_group) }
+
+      it 'ignores that result and ends the run' do
+        first, = cancel_group.tests
+        removed_result = record(test_run, first)
+        Inferno::Repositories::Results::Model.where(id: removed_result.id).update(test_id: 'removed-test')
+
+        expect(described_class.end_unfinished_run(test_run.id)).to be(true)
+        expect(cancel_group.tests.map { |test| results_in(test_run)[test.id].result }).to all(eq('error'))
+      end
+    end
+
     context 'when the run is waiting' do
       let(:test_run) { run_of(group('demo-easily_cancelled_test'), status: 'waiting') }
 
