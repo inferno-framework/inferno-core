@@ -87,6 +87,15 @@ RSpec.describe Inferno::Jobs::TestRunMonitor do
         expect(Sidekiq::Queue).to have_received(:all).twice
         expect(unqueued_run.status).to eq('done')
       end
+
+      it 'no longer treats a run found in them as queued once the cache has expired' do
+        monitor.check(set_run(status: 'queued', updated_ago: 120))
+
+        expect(described_class.recently_queued?(other_run.id)).to be(true)
+        expect(described_class.recently_queued?(other_run.id,
+                                                Time.now + described_class::QUEUED_RUNS_CACHE_SECONDS + 1))
+          .to be(false)
+      end
     end
 
     context 'when only a job of another kind with the same argument is queued' do
@@ -126,6 +135,19 @@ RSpec.describe Inferno::Jobs::TestRunMonitor do
         run = set_run(status: 'running', updated_ago: 120)
 
         expect(monitor.check(run).status).to eq('running')
+      end
+    end
+
+    context 'when its job starts while the queues are being read' do
+      it 'leaves it' do
+        run = set_run(status: 'queued', updated_ago: 120)
+        allow(Sidekiq::WorkSet).to receive(:new).and_return(
+          [],
+          [['worker:1', 'tid', double(job: job(test_run.id))]] # rubocop:disable RSpec/VerifiedDoubles
+        )
+
+        expect(monitor.check(run).status).to eq('queued')
+        expect(Sidekiq::WorkSet).to have_received(:new).twice
       end
     end
 
