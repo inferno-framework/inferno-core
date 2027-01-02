@@ -70,6 +70,51 @@ RSpec.describe Inferno::DSL::Runnable do
       end
     end
 
+    context 'when another request resumed the test run after this one found it waiting' do
+      before do
+        allow(Inferno::Jobs).to receive(:perform)
+        allow_any_instance_of(Inferno::Repositories::TestRuns)
+          .to receive(:find_latest_waiting_by_identifier).and_wrap_original do |original, *args|
+            original.call(*args).tap { |run| Inferno::Repositories::TestRuns.new.mark_as_no_longer_waiting(run.id) }
+          end
+      end
+
+      it 'redirects the user to the test session without resuming the run again' do
+        get '/custom/demo/resume?xyz=IDENTIFIER'
+
+        expect(last_response.status).to eq(302)
+        expect(last_response.get_header('location')).to eq("http://localhost:4567/test_sessions/#{test_session.id}")
+        expect(Inferno::Jobs).to_not have_received(:perform)
+        expect(Inferno::Repositories::Results.new.find(result.id).result).to eq('wait')
+      end
+    end
+
+    context 'when a suite endpoint has already given the waiting test its result' do
+      before { Inferno::Repositories::Results.new.update_result(result.id, 'fail') }
+
+      it 'still resumes the run, and keeps the result' do
+        allow(Inferno::Jobs).to receive(:perform)
+
+        get '/custom/demo/resume?xyz=IDENTIFIER'
+
+        expect(last_response.status).to eq(302)
+        expect(last_response.get_header('location')).to eq("http://localhost:4567/test_sessions/#{test_session.id}")
+        expect(Inferno::Repositories::Results.new.find(result.id).result).to eq('fail')
+        expect(Inferno::Jobs).to have_received(:perform).with(
+          Inferno::Jobs::ResumeTestRun,
+          test_run.id,
+          tags: contain_exactly('source:route', "session:#{test_session.id}", "run:#{test_group.id}")
+        )
+      end
+
+      it 'finishes the run' do
+        get '/custom/demo/resume?xyz=IDENTIFIER'
+
+        expect(Inferno::Repositories::TestRuns.new.status_for_test_run(test_run.id)).to eq('done')
+        expect(Inferno::Repositories::Results.new.find(result.id).result).to eq('fail')
+      end
+    end
+
     context 'when a matching test run is found' do
       it 'redirects the user to the waiting group' do
         get '/custom/demo/resume?xyz=IDENTIFIER'

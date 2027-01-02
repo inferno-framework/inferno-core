@@ -97,14 +97,35 @@ module Inferno
 
         halt 500, no_test_run_message(test_run_identifier, request.url) if test_run.nil?
 
-        test_runs_repo.mark_as_no_longer_waiting(test_run.id)
+        # Another request, such as a second click on the same link, may have
+        # resumed the run since it was found. It is not resumed again.
+        unless test_runs_repo.mark_as_no_longer_waiting(test_run.id)
+          res.redirect_to "#{Application['base_url']}/test_sessions/#{test_run.test_session_id}"
+        end
 
         waiting_result = find_waiting_result(test_run)
+
+        # A request to a suite endpoint may have already given the waiting
+        # test its result, and not yet resumed the run. It can no longer resume
+        # the run now that it is queued, so the run is resumed here, and the
+        # test keeps the result the endpoint gave it.
+        if waiting_result.nil?
+          resume_test_run(test_run)
+          res.redirect_to "#{Application['base_url']}/test_sessions/#{test_run.test_session_id}"
+        end
+
         test = find_test(waiting_result)
 
         update_result(waiting_result, result_message)
         persist_request(request, test_run, waiting_result, test)
 
+        resume_test_run(test_run, test)
+
+        res.redirect_to redirect_route(test_run, test)
+      end
+
+      # @private
+      def resume_test_run(test_run, test = nil)
         Jobs.perform(
           Jobs::ResumeTestRun,
           test_run.id,
@@ -112,11 +133,9 @@ module Inferno
             'source:route',
             "session:#{test_run.test_session_id}",
             "run:#{test_run.test_suite_id || test_run.test_group_id || test_run.test_id}",
-            "test:#{test.id}"
-          ]
+            ("test:#{test.id}" if test)
+          ].compact
         )
-
-        res.redirect_to redirect_route(test_run, test)
       end
     end
   end

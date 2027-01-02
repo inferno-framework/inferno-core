@@ -7,6 +7,40 @@ module Inferno
     include Inferno::Utils::MarkdownFormatter
     attr_reader :test_session, :test_run, :resuming
 
+    # The message on each test that had not finished when Inferno ended a run
+    # that nothing is going to finish. Groups are given no message: the UI only
+    # shows a group's message in its parent's list of groups.
+    UNFINISHED_TEST_MESSAGE =
+      'This test did not finish because Inferno stopped unexpectedly. Please run the tests again.'.freeze
+
+    # Ends a run that nothing is going to finish, such as one whose job failed
+    # or was lost, so that its session can start another run. Each test in the
+    # run that has no result in it, or is still waiting, is given an error
+    # result, so that the tester can see which tests did not finish: otherwise
+    # the UI would show those tests' results from earlier runs. Each group's
+    # result is then worked out again from its children's, replacing any result
+    # saved before the run stopped, such as 'wait'. The results of the groups
+    # above the run's runnable are then updated. A run that is done or waiting
+    # is left alone. A run whose runnable no longer exists, for example after a
+    # test kit was upgraded, is marked as done without recording any results.
+    #
+    # @param test_run_id [String]
+    # @param idle_before [Time, nil] if given, the run is only ended when it has
+    #   not been updated since this time
+    # @return [Boolean] whether the run was ended
+    def self.end_unfinished_run(test_run_id, idle_before: nil)
+      test_runs_repo = Repositories::TestRuns.new
+
+      Application['db.connection'].transaction do
+        next false unless test_runs_repo.mark_as_done_if_unfinished(test_run_id, idle_before:)
+
+        test_run = test_runs_repo.find(test_run_id)
+        test_session = Repositories::TestSessions.new.find(test_run.test_session_id)
+        new(test_session:, test_run:).record_unfinished_results
+        true
+      end
+    end
+
     def initialize(test_session:, test_run:, resume: false)
       @test_session = test_session
       @test_run = test_run
@@ -35,13 +69,88 @@ module Inferno
     end
 
     def start
-      test_runs_repo.mark_as_running(test_run.id) unless test_run.status == 'cancelling'
+      return [] unless claim_run
 
       run(test_run.runnable)
 
       test_runs_repo.mark_as_done(test_run.id) unless run_results.values.any?(&:waiting?)
 
       run_results.values
+    end
+
+    # The run is only started if its status has not changed since it was read,
+    # so that a run that was ended in the meantime, for example by
+    # TestRunMonitor, is not run. A run that was cancelled while it was queued
+    # is still started, so that its tests are given cancel results: nothing
+    # else is going to finish it. Only a job executing the run, or
+    # TestRunMonitor ending it, changes a cancelling run, so one more attempt
+    # is enough.
+    #
+    # A run cancelled while queued cannot be told apart from one that another
+    # job started and that was then cancelled, so two jobs for the same run
+    # could both execute it. Nothing queues a run's job twice, so this does
+    # not happen.
+    #
+    # @return [Boolean] whether the run was started
+    def claim_run
+      return true if test_runs_repo.start_run(test_run.id, test_run.status)
+
+      test_runs_repo.status_for_test_run(test_run.id) == 'cancelling' &&
+        test_runs_repo.start_run(test_run.id, 'cancelling')
+    end
+
+    # @private
+    def record_unfinished_results
+      if test_run.runnable.nil?
+        Application['logger'].error("Test run #{test_run.id} ended without results: its runnable no longer exists")
+        return
+      end
+
+      results_by_runnable_id = results_repo.results_in_test_run(test_run_id: test_run.id)
+        .index_by { |result| result.runnable&.id }
+
+      record_unfinished_result(test_run.runnable, results_by_runnable_id)
+      update_parent_result(test_run.runnable.parent)
+    end
+
+    # @return [Inferno::Entities::Result] the runnable's result in the run
+    def record_unfinished_result(runnable, results_by_runnable_id)
+      existing_result = results_by_runnable_id[runnable.id]
+
+      if runnable < Entities::Test
+        record_unfinished_test_result(runnable, existing_result)
+      else
+        record_unfinished_group_result(runnable, existing_result, results_by_runnable_id)
+      end
+    end
+
+    def record_unfinished_test_result(test, existing_result)
+      return persist_result(test.reference_hash.merge(result: 'error', result_message: UNFINISHED_TEST_MESSAGE)) if
+        existing_result.nil?
+      return existing_result unless existing_result.waiting?
+
+      replace_result(existing_result, 'error', UNFINISHED_TEST_MESSAGE)
+    end
+
+    def record_unfinished_group_result(group, existing_result, results_by_runnable_id)
+      children = group.children(test_session.suite_options)
+      return existing_result || persist_result(group.reference_hash.merge(result: 'omit')) if children.empty?
+
+      group_instance = group.new
+      group_instance.results << children.map { |child| record_unfinished_result(child, results_by_runnable_id) }
+      result = evaluate_runnable_result(group, group_instance) || roll_up_result(group_instance.results)
+
+      return persist_result(group.reference_hash.merge(result:)) if existing_result.nil?
+      return existing_result if existing_result.result == result
+
+      replace_result(existing_result, result)
+    end
+
+    def replace_result(existing_result, result, result_message = nil)
+      results_repo.update_result(existing_result.id, result, result_message)
+      existing_result.result = result
+      existing_result.result_message = result_message
+      existing_result
     end
 
     def run(runnable, scratch = {})

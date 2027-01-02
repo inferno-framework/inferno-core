@@ -6,7 +6,7 @@ module Inferno
           include Import[test_runs_repo: 'inferno.repositories.test_runs']
 
           def handle(req, res)
-            test_run = test_runs_repo.last_test_run(req.params[:id])
+            test_run = Jobs::TestRunMonitor.check(test_runs_repo.last_test_run(req.params[:id]))
 
             res.body =
               if test_run.nil?

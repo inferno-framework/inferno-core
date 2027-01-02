@@ -1,0 +1,5 @@
+# Gems for running Inferno Core in Docker with Postgres (see
+# docker-compose.dev.yml): Inferno Core's Gemfile, plus the Postgres adapter.
+eval_gemfile '../../Gemfile'
+
+gem 'pg', '~> 1.5.6' unless dependencies.any? { |dependency| dependency.name == 'pg' }

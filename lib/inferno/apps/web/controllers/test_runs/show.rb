@@ -11,6 +11,8 @@ module Inferno
             test_run = repo.find(req.params[:id])
             halt 404 if test_run.nil?
 
+            test_run = Jobs::TestRunMonitor.check(test_run)
+
             if req.params[:include_results] == 'true'
               results_repo = Inferno::Repositories::Results.new
               test_run.results =

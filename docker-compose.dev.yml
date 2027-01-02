@@ -1,0 +1,132 @@
+# Runs Inferno Core entirely in Docker, with a Sidekiq worker and Postgres, as
+# Inferno is run in production. This is for checking behaviour that depends on
+# those pieces, such as what happens to test runs when a worker or the
+# database stops. For everyday development, use `bundle exec inferno start` instead.
+#
+#   docker compose -f docker-compose.dev.yml up
+#
+# Then open http://localhost:4567/inferno. The first start installs the gems
+# into a volume, which takes a few minutes.
+#
+# The UI is served from the bundle in lib/inferno/public, so build it first
+# with `npm run build` if bundle.js is missing or out of date.
+#
+# Useful commands:
+#   docker compose -f docker-compose.dev.yml kill worker      # kill the worker, as an out-of-memory kill would
+#   docker compose -f docker-compose.dev.yml restart worker   # stop the worker cleanly, then start it again
+#   docker compose -f docker-compose.dev.yml restart db       # restart Postgres, dropping every connection
+#   docker compose -f docker-compose.dev.yml down -v          # remove everything, including the database and gems
+#
+# Postgres is published on port 5433, so that it does not collide with a local
+# Postgres: psql -h localhost -p 5433 -U postgres inferno_development
+
+# Kept apart from the background services that `bundle exec inferno services start`
+# runs from this directory, which Compose names inferno-core.
+name: inferno-core-dev
+
+x-inferno: &inferno
+  image: ruby:3.3.6
+  working_dir: /app
+  volumes:
+    - .:/app
+    # Connects to the db service instead of using the database in config/database.yml.
+    - ./docker/dev/database.yml:/app/config/database.yml:ro
+    - bundle:/usr/local/bundle
+  environment:
+    APP_ENV: development
+    # Inferno Core's Gemfile plus the pg gem. Its lockfile is created next to it.
+    BUNDLE_GEMFILE: /app/docker/dev/Gemfile
+    REDIS_URL: redis://redis:6379/0
+    FHIR_RESOURCE_VALIDATOR_URL: http://hl7_validator_service:3500
+    FHIRPATH_URL: http://fhirpath:6789
+    INFERNO_HOST: http://localhost:4567
+    # Serve the built UI from lib/inferno/public rather than from the webpack
+    # dev server that .env.development points to. Values set here take
+    # precedence over the .env files.
+    JS_HOST: ''
+
+services:
+  # Installs the gems and migrates the database, then exits. The web server and
+  # worker start once it has finished.
+  setup:
+    <<: *inferno
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        # Start from Inferno Core's lockfile, so that the same gem versions are used.
+        [ -f docker/dev/Gemfile.lock ] || cp Gemfile.lock docker/dev/Gemfile.lock
+        bundle install
+        # The sequel command runs the migrations without rewriting
+        # lib/inferno/db/schema.rb, which `bin/inferno migrate` does in development.
+        bundle exec sequel -m lib/inferno/db/migrations postgres://postgres@db/inferno_development
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *inferno
+    command: bundle exec puma
+    ports:
+      - "4567:4567"
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      hl7_validator_service:
+        condition: service_started
+      fhirpath:
+        condition: service_started
+
+  worker:
+    <<: *inferno
+    # bundle exec replaces itself with Sidekiq, so Sidekiq receives the
+    # container's signals directly.
+    command: bundle exec sidekiq -r ./worker.rb
+    # Sidekiq waits up to 25 seconds for running jobs to finish before putting
+    # them back in the queue, so give it longer than that before Docker kills
+    # it. Otherwise `restart worker` would kill the worker rather than stop it
+    # cleanly.
+    stop_grace_period: 30s
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  db:
+    image: postgres:14.1-alpine
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_DB: inferno_development
+    ports:
+      - "5433:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  hl7_validator_service:
+    image: infernocommunity/inferno-resource-validator
+    volumes:
+      - ./data/igs:/app/igs
+
+  fhirpath:
+    image: infernocommunity/fhirpath-service
+
+volumes:
+  bundle:
+  pg_data:

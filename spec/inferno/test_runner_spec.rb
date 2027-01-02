@@ -356,4 +356,220 @@ RSpec.describe Inferno::TestRunner do
       expect(runner.run_results[suite.id]).to be_nil
     end
   end
+
+  describe '#start' do
+    let(:test_run) do
+      repo_create(:test_run, runnable: { test_group_id: 'demo-easily_cancelled_test' },
+                             test_session_id: test_session.id, status: 'queued')
+    end
+
+    it 'does not run a run whose status changed after it was read' do
+      Inferno::Repositories::TestRuns.new.mark_as_done(test_run.id)
+
+      expect(runner.start).to eq([])
+      expect(Inferno::Repositories::Results::Model.where(test_run_id: test_run.id).count).to eq(0)
+    end
+
+    it 'cancels a run that was cancelled after it was read' do
+      test_runs_repo = Inferno::Repositories::TestRuns.new
+      test_runs_repo.mark_as_cancelling(test_run.id, 'queued')
+
+      results = runner.start
+
+      expect(results).to_not be_empty
+      expect(results.map(&:result)).to all(eq('cancel'))
+      expect(test_runs_repo.status_for_test_run(test_run.id)).to eq('done')
+    end
+  end
+
+  describe '.end_unfinished_run' do
+    let(:suite) { Inferno::Repositories::TestSuites.new.find('demo') }
+    let(:test_runs_repo) { Inferno::Repositories::TestRuns.new }
+
+    def group(id)
+      Inferno::Repositories::TestGroups.new.find(id)
+    end
+
+    def run_of(runnable, status: 'running')
+      repo_create(:test_run, runnable: runnable.reference_hash, test_session_id: test_session.id, status:)
+    end
+
+    def record(test_run, runnable, result = 'pass')
+      repo_create(:result, test_run:, test_session:, runnable: runnable.reference_hash, result:)
+    end
+
+    def results_in(test_run)
+      Inferno::Repositories::Results::Model.where(test_run_id: test_run.id).all
+        .to_h { |result| [result.test_id || result.test_group_id, result] }
+    end
+
+    def current_result(runnable)
+      results_repo.current_result_for_test_session(test_session.id, runnable.reference_hash)
+    end
+
+    context 'when a group run stopped part way through' do
+      let(:cancel_group) { group('demo-easily_cancelled_test') }
+      let(:test_run) { run_of(cancel_group) }
+
+      it 'marks the run as done' do
+        expect(described_class.end_unfinished_run(test_run.id)).to be(true)
+        expect(test_runs_repo.status_for_test_run(test_run.id)).to eq('done')
+      end
+
+      it 'gives each unfinished test and the group an error, and keeps the results of finished tests' do
+        first, second, third = cancel_group.tests
+        record(test_run, first)
+
+        described_class.end_unfinished_run(test_run.id)
+
+        results = results_in(test_run)
+        expect(results[first.id].result).to eq('pass')
+        [second, third].each do |test|
+          expect(results[test.id].values).to include(result: 'error',
+                                                     result_message: described_class::UNFINISHED_TEST_MESSAGE)
+        end
+        expect(results[cancel_group.id].values).to include(result: 'error', result_message: nil)
+      end
+
+      it 'hides the results of earlier runs of the unfinished tests' do
+        earlier_run = run_of(cancel_group, status: 'done')
+        cancel_group.tests.each { |test| record(earlier_run, test) }
+
+        described_class.end_unfinished_run(test_run.id)
+
+        expect(cancel_group.tests.map { |test| current_result(test).result }).to all(eq('error'))
+      end
+    end
+
+    context 'when a run with nested groups stopped part way through' do
+      let(:examples_group) { group('demo-run_as_group_examples') }
+      let(:multi_group) { group('demo-run_as_group_examples-run_as_group_multi') }
+      let(:finished_group) { multi_group.groups.first }
+      let(:unfinished_group) { multi_group.groups.last }
+      let(:test_run) { run_of(multi_group) }
+
+      before do
+        finished_group.tests.each { |test| record(test_run, test) }
+        record(test_run, finished_group)
+      end
+
+      it 'keeps the results of finished groups, and gives unfinished groups and their tests an error' do
+        described_class.end_unfinished_run(test_run.id)
+
+        results = results_in(test_run)
+        expect(results[finished_group.id].result).to eq('pass')
+        expect(finished_group.tests.map { |test| results[test.id].result }).to all(eq('pass'))
+        expect(results[unfinished_group.id].values)
+          .to include(result: 'error', result_message: nil)
+        expect(unfinished_group.tests.map { |test| results[test.id].result }).to all(eq('error'))
+        expect(results[multi_group.id].result).to eq('error')
+      end
+
+      it 'updates the results of the groups above the run' do
+        other_group = examples_group.groups.last
+        earlier_run = run_of(other_group, status: 'done')
+        other_group.tests.each { |test| record(earlier_run, test) }
+        record(earlier_run, other_group)
+
+        described_class.end_unfinished_run(test_run.id)
+
+        expect(current_result(examples_group).result).to eq('error')
+      end
+    end
+
+    context 'when a resumed run stopped before its waiting group finished' do
+      let(:cancel_group) { group('demo-easily_cancelled_test') }
+      let(:test_run) { run_of(cancel_group, status: 'queued') }
+
+      it 'replaces the waiting results saved before the run was resumed' do
+        first, second, = cancel_group.tests
+        record(test_run, first)
+        record(test_run, second, 'wait')
+        record(test_run, cancel_group, 'wait')
+
+        described_class.end_unfinished_run(test_run.id)
+
+        results = results_in(test_run)
+        expect(results[second.id].values).to include(result: 'error',
+                                                     result_message: described_class::UNFINISHED_TEST_MESSAGE)
+        expect(results[cancel_group.id].result).to eq('error')
+        expect(current_result(cancel_group).result).to eq('error')
+      end
+    end
+
+    context "when a run stopped after a group's tests finished, but before the group's result was saved" do
+      let(:cancel_group) { group('demo-easily_cancelled_test') }
+      let(:test_run) { run_of(cancel_group) }
+
+      it "works out the group's result from its tests" do
+        cancel_group.tests.each { |test| record(test_run, test) }
+
+        described_class.end_unfinished_run(test_run.id)
+
+        expect(results_in(test_run)[cancel_group.id].result).to eq('pass')
+      end
+    end
+
+    context 'when the run\'s runnable no longer exists' do
+      let(:test_run) { run_of(group('demo-easily_cancelled_test')) }
+
+      it 'marks the run as done without recording results' do
+        Inferno::Repositories::TestRuns::Model.where(id: test_run.id).update(test_group_id: 'removed-group')
+
+        expect(described_class.end_unfinished_run(test_run.id)).to be(true)
+        expect(test_runs_repo.status_for_test_run(test_run.id)).to eq('done')
+        expect(results_in(test_run)).to be_empty
+      end
+    end
+
+    context 'when the run is of a group with no tests' do
+      let(:empty_group) do
+        Inferno::Repositories::TestGroups.new.find('end_unfinished_run_empty_group') ||
+          Inferno::Repositories::TestGroups.new.insert(
+            Class.new(Inferno::Entities::TestGroup) { id 'end_unfinished_run_empty_group' }
+          )
+      end
+      let(:test_run) { run_of(empty_group) }
+
+      it 'gives the group an omit result, as running it does' do
+        described_class.end_unfinished_run(test_run.id)
+
+        expect(results_in(test_run)[empty_group.id].result).to eq('omit')
+      end
+    end
+
+    context 'when the run has a result for a test that no longer exists' do
+      let(:cancel_group) { group('demo-easily_cancelled_test') }
+      let(:test_run) { run_of(cancel_group) }
+
+      it 'ignores that result and ends the run' do
+        first, = cancel_group.tests
+        removed_result = record(test_run, first)
+        Inferno::Repositories::Results::Model.where(id: removed_result.id).update(test_id: 'removed-test')
+
+        expect(described_class.end_unfinished_run(test_run.id)).to be(true)
+        expect(cancel_group.tests.map { |test| results_in(test_run)[test.id].result }).to all(eq('error'))
+      end
+    end
+
+    context 'when the run is waiting' do
+      let(:test_run) { run_of(group('demo-easily_cancelled_test'), status: 'waiting') }
+
+      it 'leaves the run and records no results' do
+        expect(described_class.end_unfinished_run(test_run.id)).to be(false)
+        expect(test_runs_repo.status_for_test_run(test_run.id)).to eq('waiting')
+        expect(results_in(test_run)).to be_empty
+      end
+    end
+
+    context 'when the run was updated after idle_before' do
+      let(:test_run) { run_of(group('demo-easily_cancelled_test')) }
+
+      it 'leaves the run and records no results' do
+        expect(described_class.end_unfinished_run(test_run.id, idle_before: Time.now - 60)).to be(false)
+        expect(test_runs_repo.status_for_test_run(test_run.id)).to eq('running')
+        expect(results_in(test_run)).to be_empty
+      end
+    end
+  end
 end

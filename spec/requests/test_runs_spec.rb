@@ -9,6 +9,23 @@ RSpec.describe '/test_runs' do
   let(:test_session) { test_run.test_session }
   let(:test_run) { repo_create(:test_run, runnable: { test_group_id: }) }
 
+  # Runs are only checked for a job when Sidekiq runs them, which it does not in
+  # the tests. Sidekiq is treated as running, with no jobs queued or in progress.
+  def treat_jobs_as_run_by_sidekiq_with_no_jobs
+    Inferno::Jobs::TestRunMonitor.reset_checks
+    allow(Inferno::Jobs::TestRunMonitor).to receive(:new).and_wrap_original do |original|
+      original.call.tap { |monitor| allow(monitor).to receive(:async_jobs?).and_return(true) }
+    end
+    allow(Sidekiq::Queue).to receive(:all).and_return([])
+    allow(Sidekiq::WorkSet).to receive(:new).and_return([])
+  end
+
+  def make_abandoned(test_run)
+    Inferno::Repositories::TestRuns::Model
+      .where(id: test_run.id)
+      .update(status: 'running', updated_at: Time.now - Inferno::Jobs::TestRunMonitor::GRACE_PERIOD_SECONDS - 10)
+  end
+
   describe 'create' do
     let(:create_path) { router.path(:api_test_runs_create) }
     let(:test_run_definition) do
@@ -74,6 +91,25 @@ RSpec.describe '/test_runs' do
       end
     end
 
+    context 'with a test run in progress that nothing is executing' do
+      it 'ends that run and starts the new one' do
+        treat_jobs_as_run_by_sidekiq_with_no_jobs
+        allow(Inferno::Jobs).to receive(:perform)
+        make_abandoned(test_run)
+        inputs = [
+          { name: 'input1', value: 'value1', type: 'text' },
+          { name: 'input2', value: 'value2', type: 'textarea' }
+        ]
+
+        post_json create_path, test_run_definition.merge(inputs:)
+
+        expect(last_response.status).to eq(200)
+        expect(Inferno::Repositories::TestRuns.new.status_for_test_run(test_run.id)).to eq('done')
+        expect(Inferno::Jobs).to have_received(:perform)
+          .with(Inferno::Jobs::ExecuteTestRun, parsed_body['id'], tags: anything)
+      end
+    end
+
     context 'with the wait_group in progress' do
       let(:runner) { Inferno::TestRunner.new(test_session: wait_test_session, test_run: wait_test_run) }
       let(:wait_test_session) { repo_create(:test_session, test_suite_id: 'demo') }
@@ -91,6 +127,33 @@ RSpec.describe '/test_runs' do
         post_json create_path, test_run_definition
 
         expect(last_response.status).to eq(409)
+      end
+    end
+
+    context 'with a waiting test run whose wait has expired' do
+      let(:test_run) do
+        repo_create(:test_run, runnable: { test_group_id: }, status: 'waiting', identifier: 'abc',
+                               wait_timeout: Time.now - Inferno::Jobs::TestRunMonitor::WAIT_EXPIRY_BUFFER_SECONDS - 5)
+      end
+
+      before do
+        repo_create(:result, test_run_id: test_run.id, test_id: test_suite.groups.first.tests.first.id,
+                             test_suite_id: nil, test_group_id: nil, result: 'wait')
+      end
+
+      it 'cancels that run before starting the new one, rather than leaving it to a job' do
+        allow(Inferno::Jobs).to receive(:perform).and_call_original
+        inputs = [
+          { name: 'input1', value: 'value1', type: 'text' },
+          { name: 'input2', value: 'value2', type: 'textarea' }
+        ]
+
+        post_json create_path, test_run_definition.merge(inputs:)
+
+        expect(last_response.status).to eq(200)
+        expect(Inferno::Jobs).to have_received(:perform)
+          .with(Inferno::Jobs::ResumeTestRun, test_run.id, force_synchronous: true, tags: anything)
+        expect(Inferno::Repositories::TestRuns.new.status_for_test_run(test_run.id)).to eq('done')
       end
     end
 
@@ -151,6 +214,28 @@ RSpec.describe '/test_runs' do
       expect(parsed_body).to include(*response_fields)
       expect(parsed_body['id']).to eq(test_run.id)
     end
+
+    context 'when nothing is executing the run' do
+      it 'ends the run and includes the error results that explain why' do
+        treat_jobs_as_run_by_sidekiq_with_no_jobs
+        make_abandoned(test_run)
+
+        get router.path(:api_test_runs_show, id: test_run.id), include_results: 'true'
+
+        expect(last_response.status).to eq(200)
+        expect(parsed_body['status']).to eq('done')
+        runnable_keys = ['test_id', 'test_group_id', 'test_suite_id', 'result_message']
+        expect(parsed_body['results'].map { |result| result.slice(*runnable_keys) })
+          .to contain_exactly(
+            { 'test_id' => test_suite.groups.first.tests.first.id,
+              'result_message' => Inferno::TestRunner::UNFINISHED_TEST_MESSAGE },
+            { 'test_group_id' => test_group_id },
+            # The suite's result is updated from its only group's result.
+            { 'test_suite_id' => test_suite.id }
+          )
+        expect(parsed_body['results'].pluck('result')).to all(eq('error'))
+      end
+    end
   end
 
   describe 'destroy' do
@@ -174,6 +259,51 @@ RSpec.describe '/test_runs' do
       delete router.path(:api_test_runs_destroy, id: test_run.id)
 
       expect(Inferno::Jobs).to_not have_received(:perform)
+    end
+
+    it 'leaves a test run that is done' do
+      Inferno::Repositories::TestRuns.new.mark_as_done(test_run.id)
+
+      delete router.path(:api_test_runs_destroy, id: test_run.id)
+
+      expect(last_response.status).to eq(204)
+      expect(Inferno::Repositories::TestRuns.new.status_for_test_run(test_run.id)).to eq('done')
+    end
+
+    context 'when the test run starts waiting while it is being cancelled' do
+      it 'cancels it from its new status' do
+        allow(Inferno::Jobs).to receive(:perform)
+        waiting_test_id = test_suite.groups.first.tests.first.id
+        attempts = 0
+        allow_any_instance_of(Inferno::Repositories::TestRuns)
+          .to receive(:mark_as_cancelling).and_wrap_original do |original, *args|
+            attempts += 1
+            if attempts == 1
+              Inferno::Repositories::TestRuns.new.mark_as_waiting(test_run.id, 'abc', 300)
+              repo_create(:result, test_run_id: test_run.id, test_id: waiting_test_id, test_suite_id: nil,
+                                   test_group_id: nil, result: 'wait')
+            end
+            original.call(*args)
+          end
+
+        delete router.path(:api_test_runs_destroy, id: test_run.id)
+
+        expect(last_response.status).to eq(204)
+        expect(attempts).to eq(2)
+        expect(Inferno::Repositories::TestRuns.new.status_for_test_run(test_run.id)).to eq('cancelling')
+        expect(Inferno::Jobs).to have_received(:perform).with(Inferno::Jobs::ResumeTestRun, test_run.id, tags: anything)
+      end
+    end
+
+    context 'when the test run keeps changing while it is being cancelled' do
+      it 'gives up and returns a 409 error' do
+        allow_any_instance_of(Inferno::Repositories::TestRuns).to receive(:mark_as_cancelling).and_return(false)
+
+        delete router.path(:api_test_runs_destroy, id: test_run.id)
+
+        expect(last_response.status).to eq(409)
+        expect(parsed_body['error']).to match(/changed while it was being cancelled/)
+      end
     end
 
     context 'when the test run is waiting' do
@@ -228,6 +358,31 @@ RSpec.describe '/test_runs' do
 
         expect(updated_result.result).to eq('cancel')
         expect(updated_result.result_message).to eq('Test cancelled by user')
+      end
+
+      context 'when a suite endpoint has already given the waiting test its result' do
+        before { Inferno::Repositories::Results.new.update_result(waiting_result.id, 'pass') }
+
+        it 'still resumes the run, and keeps the result' do
+          allow(Inferno::Jobs).to receive(:perform)
+
+          delete router.path(:api_test_runs_destroy, id: test_run.id)
+
+          expect(last_response.status).to eq(204)
+          expect(Inferno::Repositories::Results.new.find(waiting_result.id).result).to eq('pass')
+          expect(Inferno::Jobs).to have_received(:perform).with(
+            Inferno::Jobs::ResumeTestRun,
+            test_run.id,
+            tags: contain_exactly('source:delete', "session:#{test_session.id}", "run:#{test_group_id}")
+          )
+        end
+
+        it 'finishes the run' do
+          delete router.path(:api_test_runs_destroy, id: test_run.id)
+
+          expect(Inferno::Repositories::TestRuns.new.status_for_test_run(test_run.id)).to eq('done')
+          expect(Inferno::Repositories::Results.new.find(waiting_result.id).result).to eq('pass')
+        end
       end
     end
   end

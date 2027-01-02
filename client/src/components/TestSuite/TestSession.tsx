@@ -246,10 +246,17 @@ const TestSessionComponent: FC<TestSessionComponentProps> = ({
           poller.current = setTimeout(() => pollTestRunResults(testRunResults), 500);
         }
       })
-      .catch((e: Error) => {
-        enqueueSnackbar(`Error while getting test run: ${e.message}`, {
-          variant: 'error',
-        });
+      .catch(() => {
+        // Polling stops here, so the page keeps showing the run as in progress
+        // until it is refreshed. The message stays until it is dismissed so
+        // that the tester knows to refresh.
+        enqueueSnackbar(
+          "Unable to check on the test run's progress. Refresh the page to see its current status.",
+          {
+            variant: 'error',
+            persist: true,
+          },
+        );
       });
   };
 

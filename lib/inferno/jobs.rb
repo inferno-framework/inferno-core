@@ -1,7 +1,10 @@
 require 'sidekiq'
+require 'sidekiq/api'
 
+require_relative 'jobs/test_run_failure_handling'
 require_relative 'jobs/execute_test_run'
 require_relative 'jobs/resume_test_run'
+require_relative 'jobs/test_run_monitor'
 require_relative 'jobs/invoke_validator_session'
 
 module Inferno

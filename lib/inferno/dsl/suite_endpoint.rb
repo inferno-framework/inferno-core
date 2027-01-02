@@ -487,10 +487,11 @@ module Inferno
             log_error(e, url:)
           end
 
-          if env['inferno.resume_test_run']
-            test_run_id = env['inferno.test_run_id']
-            Inferno::Repositories::TestRuns.new.mark_as_no_longer_waiting(test_run_id)
-
+          # Another request may have resumed the run since this one found it
+          # waiting, in which case it is not resumed again.
+          test_run_id = env['inferno.test_run_id']
+          if env['inferno.resume_test_run'] &&
+             Inferno::Repositories::TestRuns.new.mark_as_no_longer_waiting(test_run_id)
             Inferno::Jobs.perform(
               Jobs::ResumeTestRun,
               test_run_id,

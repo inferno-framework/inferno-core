@@ -46,6 +46,49 @@ RSpec.describe Inferno::Config::Boot::Db do
     end
   end
 
+  describe '.enable_connection_validation!' do
+    let(:connection) { Sequel.sqlite }
+
+    after { connection.disconnect }
+
+    it 'validates pooled connections that have been idle for 5 seconds by default' do
+      original = ENV.delete('DB_CONNECTION_VALIDATION_TIMEOUT')
+      begin
+        described_class.enable_connection_validation!(connection)
+      ensure
+        ENV['DB_CONNECTION_VALIDATION_TIMEOUT'] = original
+      end
+
+      expect(connection.pool).to be_a(Sequel::ConnectionValidator)
+      expect(connection.pool.connection_validation_timeout).to eq(5)
+    end
+
+    it 'respects DB_CONNECTION_VALIDATION_TIMEOUT when set' do
+      original = ENV.fetch('DB_CONNECTION_VALIDATION_TIMEOUT', nil)
+      begin
+        ENV['DB_CONNECTION_VALIDATION_TIMEOUT'] = '-1'
+        described_class.enable_connection_validation!(connection)
+      ensure
+        ENV['DB_CONNECTION_VALIDATION_TIMEOUT'] = original
+      end
+
+      expect(connection.pool.connection_validation_timeout).to eq(-1)
+    end
+
+    it 'replaces a pooled connection that no longer works' do
+      described_class.enable_connection_validation!(connection)
+      connection.pool.connection_validation_timeout = -1
+      dropped = connection.synchronize { |conn| conn }
+      allow(connection).to receive(:valid_connection?).and_call_original
+      allow(connection).to receive(:valid_connection?).with(dropped).and_return(false)
+
+      replacement = connection.synchronize { |conn| conn }
+
+      expect(replacement).to_not equal(dropped)
+      expect(connection.get(Sequel.lit('1'))).to eq(1)
+    end
+  end
+
   describe '.log_sqlite_journal_mode' do
     context 'when the adapter is sqlite' do
       it 'logs the journal_mode reported by the connection' do
